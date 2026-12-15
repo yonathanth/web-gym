@@ -1,0 +1,30 @@
+{
+  "name": "web-gym",
+  "private": true,
+  "packageManager": "pnpm@10.13.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "eslint .",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "db:migrate": "pnpm --filter @gym/api prisma:migrate",
+    "db:deploy": "pnpm --filter @gym/api prisma:deploy",
+    "db:seed": "pnpm --filter @gym/api prisma:seed",
+    "db:studio": "pnpm --filter @gym/api prisma:studio"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "turbo": "2.11.14",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

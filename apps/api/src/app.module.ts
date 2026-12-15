@@ -1,0 +1,53 @@
+import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { LoggerModule } from "nestjs-pino";
+import { AuditModule } from "./audit/audit.module.js";
+import { AuthGuard } from "./auth/auth.guard.js";
+import { AuthModule } from "./auth/auth.module.js";
+import { CatalogModule } from "./catalog/catalog.module.js";
+import { InventoryModule } from "./inventory/inventory.module.js";
+import { MembersModule } from "./members/members.module.js";
+import { CashModule } from "./cash/cash.module.js";
+import { FinanceModule } from "./finance/finance.module.js";
+import { SalesModule } from "./sales/sales.module.js";
+import { CsrfGuard } from "./auth/csrf.guard.js";
+import { AllExceptionsFilter } from "./common/all-exceptions.filter.js";
+import { loggerOptions } from "./common/logger.js";
+import { ConfigModule, ENV } from "./config/config.module.js";
+import type { Env } from "./config/env.js";
+import { HealthModule } from "./health/health.module.js";
+import { PrismaModule } from "./prisma/prisma.module.js";
+import { RolesModule } from "./roles/roles.module.js";
+import { SecurityModule } from "./security/security.module.js";
+import { SettingsModule } from "./settings/settings.module.js";
+import { UsersModule } from "./users/users.module.js";
+
+@Module({
+  imports: [
+    ConfigModule,
+    LoggerModule.forRootAsync({ inject: [ENV], useFactory: (env: Env) => loggerOptions(env) }),
+    ThrottlerModule.forRoot({ throttlers: [{ name: "default", ttl: 60_000, limit: 300 }] }),
+    PrismaModule,
+    SecurityModule,
+    AuditModule,
+    AuthModule,
+    HealthModule,
+    SettingsModule,
+    UsersModule,
+    RolesModule,
+    CatalogModule,
+    InventoryModule,
+    MembersModule,
+    FinanceModule,
+    CashModule,
+    SalesModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
+})
+export class AppModule {}

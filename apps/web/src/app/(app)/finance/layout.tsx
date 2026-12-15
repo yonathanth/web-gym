@@ -1,0 +1,21 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { PermissionGate } from "@/components/auth/permission-gate";
+import { SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
+import { useCan } from "@/lib/session";
+
+export default function FinanceLayout({ children }: { children: ReactNode }) {
+  const can = useCan();
+  const tabs: SectionTab[] = [
+    ...(can("finance.view") ? [{ href: "/finance", label: "Days", exact: true }] : []),
+    ...(can(["cash.view", "cash.manage"], "any") ? [{ href: "/finance/drawers", label: "Cash drawers" }] : []),
+    ...(can(["finance.view", "expenses.manage"], "any") ? [{ href: "/finance/expenses", label: "Expenses" }] : []),
+  ];
+  return (
+    <PermissionGate anyOf={["finance.view", "cash.view", "cash.manage", "expenses.manage"]}>
+      <SectionTabs tabs={tabs} />
+      {children}
+    </PermissionGate>
+  );
+}

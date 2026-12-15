@@ -1,0 +1,40 @@
+import { z } from "zod";
+
+const base64Key = z
+  .string()
+  .refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 random bytes, base64 encoded (openssl rand -base64 32)");
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    WEB_ORIGIN: z.url(),
+    LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+    DATA_ENCRYPTION_KEY: base64Key,
+    MFA_ISSUER: z.string().trim().min(1).max(40).default("Web Gym"),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== "production") return;
+    if (!env.WEB_ORIGIN.startsWith("https://")) {
+      ctx.addIssue({ code: "custom", path: ["WEB_ORIGIN"], message: "must use https in production" });
+    }
+    const password = new URL(env.DATABASE_URL).password;
+    if (password.length < 16 || /change-me/i.test(password)) {
+      ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "database password is weak or a placeholder" });
+    }
+    if (new Set(Buffer.from(env.DATA_ENCRYPTION_KEY, "base64")).size < 8) {
+      ctx.addIssue({ code: "custom", path: ["DATA_ENCRYPTION_KEY"], message: "looks like a placeholder, generate a random key" });
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(source: NodeJS.ProcessEnv): Env {
+  const result = envSchema.safeParse(source);
+  if (!result.success) {
+    const issues = result.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  return result.data;
+}

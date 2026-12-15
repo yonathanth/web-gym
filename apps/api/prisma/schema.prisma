@@ -1,0 +1,744 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("settings")
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+model User {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  email              String     @unique
+  fullName           String     @map("full_name")
+  phone              String?
+  status             UserStatus @default(active)
+  passwordHash       String     @map("password_hash")
+  passwordChangedAt  DateTime?  @map("password_changed_at")
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  failedLoginCount   Int        @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?  @map("locked_until")
+  lastLoginAt        DateTime?  @map("last_login_at")
+  mfaSecretEnc       String?    @map("mfa_secret_enc")
+  mfaPendingEnc      String?    @map("mfa_pending_enc")
+  mfaEnabledAt       DateTime?  @map("mfa_enabled_at")
+  mfaLastStep        BigInt?    @map("mfa_last_step")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+  createdById        String?    @map("created_by_id") @db.Uuid
+
+  roles           UserRole[]
+  sessions        Session[]
+  passwordHistory PasswordHistory[]
+  recoveryCodes   RecoveryCode[]
+  mfaChallenges   MfaChallenge[]
+  auditEntries    AuditLog[]
+  receipts        StockReceipt[]    @relation("ReceiptsReceived")
+  stockMovements  StockMovement[]   @relation("MovementsByUser")
+  checkIns        CheckIn[]         @relation("CheckInsByUser")
+  drawers         CashSession[]     @relation("DrawerUser")
+  drawersClosed   CashSession[]     @relation("DrawerClosedBy")
+  sales           Sale[]            @relation("SaleCashier")
+  refunds         Refund[]          @relation("RefundBy")
+  refundsApproved Refund[]          @relation("RefundApprovedBy")
+  cashMovements   CashMovement[]    @relation("CashMovementBy")
+  expenses        Expense[]         @relation("ExpenseBy")
+  daysClosed      BusinessDay[]     @relation("DayClosedBy")
+
+  @@map("users")
+}
+
+model PasswordHistory {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  hash      String
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
+}
+
+model RecoveryCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("recovery_codes")
+}
+
+model MfaChallenge {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  attempts  Int      @default(0)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_challenges")
+}
+
+model Session {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  accessHash      String    @unique @map("access_hash")
+  accessExpiresAt DateTime  @map("access_expires_at")
+  refreshHash     String    @unique @map("refresh_hash")
+  prevRefreshHash String?   @unique @map("prev_refresh_hash")
+  rotatedAt       DateTime  @default(now()) @map("rotated_at")
+  mfaVerified     Boolean   @default(false) @map("mfa_verified")
+  ip              String?
+  userAgent       String?   @map("user_agent")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  lastSeenAt      DateTime  @default(now()) @map("last_seen_at")
+  expiresAt       DateTime  @map("expires_at")
+  revokedAt       DateTime? @map("revoked_at")
+  revokedReason   String?   @map("revoked_reason")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model Role {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  name        String           @unique
+  description String           @default("")
+  isOwner     Boolean          @default(false) @map("is_owner")
+  isSystem    Boolean          @default(false) @map("is_system")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId     String @map("role_id") @db.Uuid
+  permission String
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId     String   @map("user_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  meta       Json?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  requestId  String?  @map("request_id")
+  prevHash   String   @map("prev_hash")
+  hash       String   @unique
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([at])
+  @@index([actorId, at])
+  @@index([entityType, entityId])
+  @@index([action, at])
+  @@map("audit_log")
+}
+
+model ProductCategory {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  name        String    @unique
+  description String    @default("")
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  products    Product[]
+
+  @@map("product_categories")
+}
+
+model Supplier {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  name        String         @unique
+  contactName String?        @map("contact_name")
+  phone       String?
+  email       String?
+  tin         String?
+  address     String?
+  notes       String?
+  archivedAt  DateTime?      @map("archived_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  receipts    StockReceipt[]
+
+  @@map("suppliers")
+}
+
+model Product {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  code             Int              @unique @default(autoincrement())
+  sku              String           @unique
+  barcode          String?          @unique
+  name             String
+  categoryId       String?          @map("category_id") @db.Uuid
+  unit             String           @default("pcs")
+  sellPrice        Int              @map("sell_price")
+  taxRateBp        Int              @default(1500) @map("tax_rate_bp")
+  priceIncludesTax Boolean          @default(true) @map("price_includes_tax")
+  trackStock       Boolean          @default(true) @map("track_stock")
+  reorderLevel     Int              @default(0) @map("reorder_level")
+  onHand           Int              @default(0) @map("on_hand")
+  stockValue       BigInt           @default(0) @map("stock_value")
+  archivedAt       DateTime?        @map("archived_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  category         ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  movements        StockMovement[]
+  saleLines        SaleLine[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@map("products")
+}
+
+model StockReceipt {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  supplierId   String?         @map("supplier_id") @db.Uuid
+  reference    String?
+  note         String?
+  totalCost    BigInt          @map("total_cost")
+  receivedAt   DateTime        @default(now()) @map("received_at")
+  receivedById String?         @map("received_by_id") @db.Uuid
+  supplier     Supplier?       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  receivedBy   User?           @relation("ReceiptsReceived", fields: [receivedById], references: [id], onDelete: Restrict)
+  movements    StockMovement[]
+
+  @@index([receivedAt])
+  @@map("stock_receipts")
+}
+
+enum MovementType {
+  receipt
+  adjustment
+  count
+  sale
+  sale_return
+}
+
+model StockMovement {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  productId   String        @map("product_id") @db.Uuid
+  type        MovementType
+  quantity    Int
+  unitCost    Int           @map("unit_cost")
+  totalCost   BigInt        @map("total_cost")
+  onHandAfter Int           @map("on_hand_after")
+  valueAfter  BigInt        @map("value_after")
+  reason      String?
+  note        String?
+  receiptId   String?       @map("receipt_id") @db.Uuid
+  sourceId    String?       @map("source_id") @db.Uuid
+  actorId     String?       @map("actor_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at")
+  product     Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  receipt     StockReceipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  actor       User?         @relation("MovementsByUser", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([type, createdAt])
+  @@index([createdAt])
+  @@map("stock_movements")
+}
+
+enum PlanKind {
+  single
+  group
+}
+
+enum DurationUnit {
+  day
+  week
+  month
+  year
+}
+
+enum Area {
+  gym
+  spa
+}
+
+model MembershipPlan {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  name             String       @unique
+  description      String       @default("")
+  kind             PlanKind
+  maxMembers       Int          @default(1) @map("max_members")
+  durationValue    Int          @map("duration_value")
+  durationUnit     DurationUnit @map("duration_unit")
+  price            Int
+  taxRateBp        Int          @default(1500) @map("tax_rate_bp")
+  priceIncludesTax Boolean      @default(true) @map("price_includes_tax")
+  access           Area[]
+  maxFreezeDays    Int          @default(0) @map("max_freeze_days")
+  archivedAt       DateTime?    @map("archived_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  memberships      Membership[]
+
+  @@map("membership_plans")
+}
+
+model PassProduct {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  name             String     @unique
+  description      String     @default("")
+  area             Area
+  price            Int
+  taxRateBp        Int        @default(1500) @map("tax_rate_bp")
+  priceIncludesTax Boolean    @default(true) @map("price_includes_tax")
+  validityDays     Int        @default(1) @map("validity_days")
+  entries          Int        @default(1)
+  archivedAt       DateTime?  @map("archived_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+  passes           DayPass[]
+  saleLines        SaleLine[]
+
+  @@map("pass_products")
+}
+
+enum Gender {
+  female
+  male
+}
+
+model Member {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  memberNumber     Int                @unique @default(autoincrement()) @map("member_number")
+  fullName         String             @map("full_name")
+  phone            String?
+  gender           Gender?
+  dateOfBirth      DateTime?          @map("date_of_birth") @db.Date
+  emergencyName    String?            @map("emergency_name")
+  emergencyPhone   String?            @map("emergency_phone")
+  notes            String?
+  cardToken        String             @unique @map("card_token")
+  archivedAt       DateTime?          @map("archived_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  createdById      String?            @map("created_by_id") @db.Uuid
+  ownedMemberships Membership[]       @relation("MembershipOwner")
+  seats            MembershipMember[]
+  checkIns         CheckIn[]
+  sales            Sale[]
+
+  @@index([fullName])
+  @@index([phone])
+  @@map("members")
+}
+
+enum MembershipState {
+  pending_payment
+  active
+  cancelled
+}
+
+model Membership {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  number        Int                @unique @default(autoincrement())
+  planId        String             @map("plan_id") @db.Uuid
+  ownerId       String             @map("owner_id") @db.Uuid
+  state         MembershipState    @default(pending_payment)
+  planName      String             @map("plan_name")
+  kind          PlanKind
+  maxMembers    Int                @map("max_members")
+  access        Area[]
+  price         Int
+  maxFreezeDays Int                @map("max_freeze_days")
+  startDate     DateTime           @map("start_date") @db.Date
+  endDate       DateTime           @map("end_date") @db.Date
+  saleId        String?            @map("sale_id") @db.Uuid
+  activatedAt   DateTime?          @map("activated_at")
+  cancelledAt   DateTime?          @map("cancelled_at")
+  cancelReason  String?            @map("cancel_reason")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+  createdById   String?            @map("created_by_id") @db.Uuid
+  plan          MembershipPlan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  owner         Member             @relation("MembershipOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  seats         MembershipMember[]
+  freezes       MembershipFreeze[]
+  checkIns      CheckIn[]
+  saleLines     SaleLine[]
+
+  @@index([ownerId])
+  @@index([state, endDate])
+  @@map("memberships")
+}
+
+model MembershipMember {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  membershipId String     @map("membership_id") @db.Uuid
+  memberId     String     @map("member_id") @db.Uuid
+  addedAt      DateTime   @default(now()) @map("added_at")
+  removedAt    DateTime?  @map("removed_at")
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  member       Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@index([memberId, removedAt])
+  @@index([membershipId, removedAt])
+  @@map("membership_members")
+}
+
+model MembershipFreeze {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  membershipId String     @map("membership_id") @db.Uuid
+  startDate    DateTime   @map("start_date") @db.Date
+  endDate      DateTime   @map("end_date") @db.Date
+  reason       String
+  endedEarlyAt DateTime?  @map("ended_early_at")
+  createdById  String?    @map("created_by_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at")
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+
+  @@index([membershipId])
+  @@map("membership_freezes")
+}
+
+enum DayPassState {
+  active
+  void
+}
+
+model DayPass {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  code           String       @unique
+  productId      String       @map("product_id") @db.Uuid
+  productName    String       @map("product_name")
+  area           Area
+  holderName     String?      @map("holder_name")
+  holderPhone    String?      @map("holder_phone")
+  validFrom      DateTime     @map("valid_from") @db.Date
+  validUntil     DateTime     @map("valid_until") @db.Date
+  entriesAllowed Int          @map("entries_allowed")
+  entriesUsed    Int          @default(0) @map("entries_used")
+  state          DayPassState @default(active)
+  saleId         String?      @map("sale_id") @db.Uuid
+  saleLineId     String?      @map("sale_line_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+  product        PassProduct  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  saleLine       SaleLine?    @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
+  checkIns       CheckIn[]
+
+  @@index([validUntil])
+  @@map("day_passes")
+}
+
+enum CheckInMethod {
+  search
+  card
+  pass
+}
+
+model CheckIn {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  at           DateTime      @default(now())
+  businessDate DateTime      @map("business_date") @db.Date
+  area         Area
+  allowed      Boolean
+  reason       String?
+  method       CheckInMethod
+  memberId     String?       @map("member_id") @db.Uuid
+  membershipId String?       @map("membership_id") @db.Uuid
+  dayPassId    String?       @map("day_pass_id") @db.Uuid
+  note         String?
+  actorId      String?       @map("actor_id") @db.Uuid
+  member       Member?       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  membership   Membership?   @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  dayPass      DayPass?      @relation(fields: [dayPassId], references: [id], onDelete: Restrict)
+  actor        User?         @relation("CheckInsByUser", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([businessDate, area])
+  @@index([memberId, at])
+  @@index([dayPassId])
+  @@map("check_ins")
+}
+
+enum PaymentMethod {
+  cash
+  telebirr
+  cbe_birr
+  bank
+  card
+}
+
+enum SaleLineKind {
+  product
+  membership
+  day_pass
+}
+
+enum RefundKind {
+  refund
+  void
+}
+
+enum CashMovementType {
+  pay_in
+  pay_out
+}
+
+enum ExpenseCategory {
+  rent
+  utilities
+  salaries
+  supplies
+  maintenance
+  cleaning
+  marketing
+  equipment
+  taxes_fees
+  other
+}
+
+model CashSession {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  number       Int            @unique @default(autoincrement())
+  userId       String         @map("user_id") @db.Uuid
+  businessDate DateTime       @map("business_date") @db.Date
+  openingFloat Int            @map("opening_float")
+  openedAt     DateTime       @default(now()) @map("opened_at")
+  closedAt     DateTime?      @map("closed_at")
+  closedById   String?        @map("closed_by_id") @db.Uuid
+  expectedCash Int?           @map("expected_cash")
+  countedCash  Int?           @map("counted_cash")
+  variance     Int?
+  forceClosed  Boolean        @default(false) @map("force_closed")
+  note         String?
+  user         User           @relation("DrawerUser", fields: [userId], references: [id], onDelete: Restrict)
+  closedBy     User?          @relation("DrawerClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+  sales        Sale[]
+  payments     Payment[]
+  refunds      Refund[]
+  movements    CashMovement[]
+  expenses     Expense[]
+
+  @@index([userId, closedAt])
+  @@index([businessDate])
+  @@map("cash_sessions")
+}
+
+model Sale {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  number         Int         @unique @default(autoincrement())
+  clientRef      String      @unique @map("client_ref") @db.Uuid
+  businessDate   DateTime    @map("business_date") @db.Date
+  cashierId      String      @map("cashier_id") @db.Uuid
+  sessionId      String      @map("session_id") @db.Uuid
+  memberId       String?     @map("member_id") @db.Uuid
+  subtotal       Int
+  discount       Int
+  tax            Int
+  total          Int
+  discountReason String?     @map("discount_reason")
+  note           String?
+  cashTendered   Int?        @map("cash_tendered")
+  change         Int?
+  createdAt      DateTime    @default(now()) @map("created_at")
+  cashier        User        @relation("SaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  session        CashSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  member         Member?     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  lines          SaleLine[]
+  payments       Payment[]
+  refunds        Refund[]
+
+  @@index([businessDate])
+  @@index([cashierId, createdAt])
+  @@index([memberId])
+  @@index([sessionId])
+  @@map("sales")
+}
+
+model SaleLine {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  saleId           String       @map("sale_id") @db.Uuid
+  lineNo           Int          @map("line_no")
+  kind             SaleLineKind
+  productId        String?      @map("product_id") @db.Uuid
+  membershipId     String?      @map("membership_id") @db.Uuid
+  passProductId    String?      @map("pass_product_id") @db.Uuid
+  description      String
+  quantity         Int
+  unitPrice        Int          @map("unit_price")
+  discount         Int
+  taxRateBp        Int          @map("tax_rate_bp")
+  priceIncludesTax Boolean      @map("price_includes_tax")
+  net              Int
+  tax              Int
+  total            Int
+  costTotal        BigInt       @default(0) @map("cost_total")
+  sale             Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  product          Product?     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  membership       Membership?  @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  passProduct      PassProduct? @relation(fields: [passProductId], references: [id], onDelete: Restrict)
+  passes           DayPass[]
+  refundLines      RefundLine[]
+
+  @@unique([saleId, lineNo])
+  @@index([productId])
+  @@index([membershipId])
+  @@map("sale_lines")
+}
+
+model Refund {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  number       Int          @unique @default(autoincrement())
+  saleId       String       @map("sale_id") @db.Uuid
+  kind         RefundKind
+  businessDate DateTime     @map("business_date") @db.Date
+  sessionId    String?      @map("session_id") @db.Uuid
+  reason       String
+  net          Int
+  tax          Int
+  total        Int
+  costTotal    BigInt       @default(0) @map("cost_total")
+  createdById  String       @map("created_by_id") @db.Uuid
+  approvedById String?      @map("approved_by_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at")
+  sale         Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  session      CashSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("RefundBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy   User?        @relation("RefundApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  lines        RefundLine[]
+  payments     Payment[]
+
+  @@index([saleId])
+  @@index([businessDate])
+  @@map("refunds")
+}
+
+model RefundLine {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  refundId   String   @map("refund_id") @db.Uuid
+  saleLineId String   @map("sale_line_id") @db.Uuid
+  quantity   Int
+  net        Int
+  tax        Int
+  total      Int
+  costTotal  BigInt   @default(0) @map("cost_total")
+  restocked  Boolean
+  refund     Refund   @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  saleLine   SaleLine @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
+
+  @@index([saleLineId])
+  @@map("refund_lines")
+}
+
+model Payment {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  saleId       String?       @map("sale_id") @db.Uuid
+  refundId     String?       @map("refund_id") @db.Uuid
+  method       PaymentMethod
+  amount       Int
+  reference    String?
+  sessionId    String?       @map("session_id") @db.Uuid
+  businessDate DateTime      @map("business_date") @db.Date
+  createdAt    DateTime      @default(now()) @map("created_at")
+  sale         Sale?         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  refund       Refund?       @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  session      CashSession?  @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([refundId])
+  @@index([sessionId, method])
+  @@index([businessDate, method])
+  @@map("payments")
+}
+
+model CashMovement {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  sessionId    String           @map("session_id") @db.Uuid
+  type         CashMovementType
+  amount       Int
+  reason       String
+  businessDate DateTime         @map("business_date") @db.Date
+  actorId      String           @map("actor_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at")
+  session      CashSession      @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  actor        User             @relation("CashMovementBy", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId])
+  @@map("cash_movements")
+}
+
+model Expense {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  businessDate DateTime        @map("business_date") @db.Date
+  category     ExpenseCategory
+  description  String
+  amount       Int
+  method       PaymentMethod
+  reference    String?
+  payee        String?
+  sessionId    String?         @map("session_id") @db.Uuid
+  reversesId   String?         @unique @map("reverses_id") @db.Uuid
+  reason       String?
+  createdById  String          @map("created_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  session      CashSession?    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  reverses     Expense?        @relation("ExpenseReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy   Expense?        @relation("ExpenseReversal")
+  createdBy    User            @relation("ExpenseBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([businessDate])
+  @@index([category, businessDate])
+  @@map("expenses")
+}
+
+model BusinessDay {
+  date       DateTime @id @db.Date
+  closedAt   DateTime @default(now()) @map("closed_at")
+  closedById String   @map("closed_by_id") @db.Uuid
+  note       String?
+  summary    Json
+  closedBy   User     @relation("DayClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+
+  @@map("business_days")
+}
