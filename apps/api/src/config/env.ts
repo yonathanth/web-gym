@@ -8,11 +8,13 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    API_HOST: z.union([z.ipv4(), z.ipv6(), z.literal("localhost")]).default("127.0.0.1"),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     WEB_ORIGIN: z.url(),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     DATA_ENCRYPTION_KEY: base64Key,
     MFA_ISSUER: z.string().trim().min(1).max(40).default("Web Gym"),
+    BACKUP_STATUS_FILE: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;

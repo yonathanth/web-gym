@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { MemberSummary } from "@gym/shared";
-import { ChevronRight, Search, UserPlus, Users } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
@@ -13,7 +13,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { api, type ApiError } from "@/lib/api";
+import { api, download, type ApiError } from "@/lib/api";
 import { formatDate, timeAgo } from "@/lib/format";
 import { useCan } from "@/lib/session";
 
@@ -48,11 +48,14 @@ export function MembersView() {
         title="Members"
         subtitle="Everyone with a membership, past or present."
         actions={
-          can("members.manage") && (
-            <Button variant="brand" onClick={() => setAdding(true)}>
-              <UserPlus /> Add member
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {can("members.export") && <ExportMembers />}
+            {can("members.manage") && (
+              <Button variant="brand" onClick={() => setAdding(true)}>
+                <UserPlus /> Add member
+              </Button>
+            )}
+          </div>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -141,5 +144,28 @@ export function MembersView() {
         )}
       </Dialog>
     </>
+  );
+}
+
+function ExportMembers() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="secondary"
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await download("/exports/members");
+        } catch (e) {
+          toast((e as ApiError).message, "error");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <FileSpreadsheet /> Export
+    </Button>
   );
 }

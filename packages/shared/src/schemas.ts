@@ -80,3 +80,6 @@ export const auditQuerySchema = z.object({
   to: z.iso.date().optional(),
 });
 export type AuditQuery = z.input<typeof auditQuerySchema>;
+
+export const AUDIT_EXPORT_MAX = 20_000;
+export const auditExportQuerySchema = auditQuerySchema.omit({ cursor: true, limit: true });

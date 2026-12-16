@@ -11,6 +11,7 @@ import { PasswordService } from "../security/password.service.js";
 import { lockoutDuration, SECURITY_POLICY } from "../security/policy.js";
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../security/totp.js";
 import type { AuthContext, AuthUser } from "./auth.types.js";
+import { SettingsService } from "../settings/settings.service.js";
 import { SessionService, toAuthUser, userWithRoles, type SessionTokens } from "./session.service.js";
 
 const INVALID_CREDENTIALS = "Invalid email or password.";
@@ -47,12 +48,13 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   private async loadAuthUser(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: userWithRoles });
-    return toAuthUser(user);
+    return toAuthUser(user, (await this.settings.security()).mfaForAll);
   }
 
   private async registerFailure(userId: string, reason: string) {
@@ -61,7 +63,7 @@ export class AuthService {
       data: { failedLoginCount: { increment: 1 } },
       select: { failedLoginCount: true },
     });
-    const lockMs = lockoutDuration(user.failedLoginCount);
+    const lockMs = lockoutDuration(user.failedLoginCount, (await this.settings.security()).lockoutThreshold);
     if (lockMs) {
       await this.prisma.user.update({ where: { id: userId }, data: { lockedUntil: new Date(Date.now() + lockMs) } });
       await this.audit.record({ action: "auth.locked", entityType: "user", entityId: userId, actorId: userId, meta: { failedLoginCount: user.failedLoginCount, minutes: lockMs / 60_000 } });
@@ -193,7 +195,7 @@ export class AuthService {
       await this.registerFailure(user.id, "bad_password_on_change");
       throw new BadRequestException({ message: "Your current password is incorrect.", code: "invalid_password" });
     }
-    this.passwords.assertPolicy(newPassword, { email: user.email, fullName: user.fullName });
+    await this.passwords.assertPolicy(newPassword, { email: user.email, fullName: user.fullName });
     await this.passwords.assertNotReused(user.id, user.passwordHash, newPassword);
     const passwordHash = await this.passwords.hash(newPassword);
 

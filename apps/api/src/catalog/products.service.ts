@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { AuditService } from "../audit/audit.service.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { SettingsService } from "../settings/settings.service.js";
 import { productInclude, rethrowUnique, toProductSummary, type ProductRow } from "./mappers.js";
 
 const DUPLICATE = { sku: "Another product already uses this SKU.", barcode: "Another product already uses this barcode." };
@@ -29,6 +30,7 @@ export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   async list(query: z.output<typeof productListQuerySchema>): Promise<ProductSummary[]> {
@@ -69,10 +71,11 @@ export class ProductsService {
 
   async create(input: z.output<typeof productSchema>): Promise<ProductSummary> {
     await this.assertCategory(input.categoryId);
+    const taxRateBp = input.taxRateBp ?? (await this.settings.defaultVatBp());
     try {
       return await this.prisma.$transaction(async (tx) => {
         const { sku, ...data } = input;
-        let product = await tx.product.create({ data: { ...data, sku: sku ?? `TMP-${randomUUID()}` }, include: productInclude });
+        let product = await tx.product.create({ data: { ...data, taxRateBp, sku: sku ?? `TMP-${randomUUID()}` }, include: productInclude });
         if (!sku) {
           product = await tx.product.update({ where: { id: product.id }, data: { sku: `P-${String(product.code).padStart(5, "0")}` }, include: productInclude });
         }

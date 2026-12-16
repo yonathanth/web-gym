@@ -68,7 +68,7 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, body?.message ?? "The server could not be reached. Check your connection.", body?.code, body?.requestId);
 }
 
-export async function api<T>(path: string, init: Options = {}): Promise<T> {
+async function request(path: string, init: Options): Promise<Response> {
   let res = await send(path, init);
 
   if (res.status === 401 && !NO_REFRESH.has(path)) {
@@ -84,6 +84,24 @@ export async function api<T>(path: string, init: Options = {}): Promise<T> {
   }
 
   if (!res.ok) throw await toError(res);
+  return res;
+}
+
+export async function api<T>(path: string, init: Options = {}): Promise<T> {
+  const res = await request(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+export async function download(path: string): Promise<void> {
+  const res = await request(path, {});
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.xlsx";
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

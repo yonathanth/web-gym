@@ -44,7 +44,7 @@ export const NAV: NavGroup[] = [
     label: "Money",
     items: [
       { href: "/finance", label: "Finance", icon: Wallet, ready: true, anyOf: ["finance.view", "cash.view", "cash.manage", "expenses.manage"] },
-      { href: "/analytics", label: "Analytics", icon: BarChart3, ready: false, anyOf: ["analytics.view"] },
+      { href: "/analytics", label: "Analytics", icon: BarChart3, ready: true, anyOf: ["analytics.view"] },
     ],
   },
   {
@@ -53,7 +53,7 @@ export const NAV: NavGroup[] = [
       { href: "/users", label: "Users", icon: Users, ready: true, anyOf: ["users.view"] },
       { href: "/roles", label: "Roles", icon: ShieldCheck, ready: true, anyOf: ["roles.view"] },
       { href: "/audit", label: "Audit log", icon: ScrollText, ready: true, anyOf: ["audit.view"] },
-      { href: "/settings", label: "Settings", icon: Settings, ready: false, anyOf: ["settings.manage"] },
+      { href: "/settings", label: "Settings", icon: Settings, ready: true, anyOf: ["settings.manage"] },
       { href: "/ui", label: "UI kit", icon: Palette, ready: true, devOnly: true },
     ],
   },

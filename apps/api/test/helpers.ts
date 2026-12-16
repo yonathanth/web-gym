@@ -43,7 +43,7 @@ export class Client {
     return [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
   }
 
-  async send(method: "get" | "post" | "patch" | "delete", path: string, body?: unknown, options: { csrf?: boolean } = {}) {
+  async send(method: "get" | "post" | "put" | "patch" | "delete", path: string, body?: unknown, options: { csrf?: boolean } = {}) {
     if (method !== "get" && options.csrf !== false && !this.cookies.has("gym_csrf")) await this.send("get", "/auth/csrf");
     let req = request(this.app.getHttpServer())[method](`/api${path}`).set("X-Forwarded-For", this.ip).set("Cookie", this.cookieHeader());
     if (method !== "get" && options.csrf !== false) req = req.set("X-CSRF-Token", this.cookies.get("gym_csrf") ?? "");
@@ -56,6 +56,9 @@ export class Client {
   }
   post(path: string, body?: unknown) {
     return this.send("post", path, body ?? {});
+  }
+  put(path: string, body: unknown) {
+    return this.send("put", path, body);
   }
   patch(path: string, body: unknown) {
     return this.send("patch", path, body);

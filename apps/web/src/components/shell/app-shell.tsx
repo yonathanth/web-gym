@@ -4,6 +4,7 @@ import { Dumbbell, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { useAppSettings } from "@/lib/app-settings";
 import { cn } from "@/lib/cn";
 import { IconButton } from "../ui/button";
 import { useMe } from "@/lib/session";
@@ -78,10 +79,11 @@ function Sidebar({ businessName, onNavigate }: { businessName: string; onNavigat
 
 export function AppShell({ businessName, children }: { businessName: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  useAppSettings();
 
   return (
     <div className="min-h-dvh">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-width)] border-r border-separator bg-surface lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-width)] border-r border-separator bg-surface lg:block print:hidden">
         <Sidebar businessName={businessName} />
       </aside>
 
@@ -98,7 +100,7 @@ export function AppShell({ businessName, children }: { businessName: string; chi
       )}
 
       <div className="lg:pl-[var(--sidebar-width)]">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-separator bg-bg/85 px-4 backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-20 flex h-16 print:hidden items-center gap-3 border-b border-separator bg-bg/85 px-4 backdrop-blur lg:px-8">
           <IconButton label="Open menu" onClick={() => setOpen(true)} className="lg:hidden">
             <Menu />
           </IconButton>

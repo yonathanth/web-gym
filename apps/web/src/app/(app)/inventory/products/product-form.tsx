@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_VAT_BP, productSchema, UNITS, type CategorySummary, type ProductSummary } from "@gym/shared";
+import { productSchema, UNITS, type CategorySummary, type ProductSummary } from "@gym/shared";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Field, Input, Select, Toggle } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useToast } from "@/components/ui/toast";
 import { api, type ApiError } from "@/lib/api";
+import { useDefaultVatBp } from "@/lib/app-settings";
 import { birrInput, money, parseBirr } from "@/lib/money";
 
 type FormState = {
@@ -26,7 +27,7 @@ type FormState = {
   reorderLevel: string;
 };
 
-function initial(p?: ProductSummary): FormState {
+function initial(defaultVatBp: number, p?: ProductSummary): FormState {
   return {
     name: p?.name ?? "",
     sku: p?.sku ?? "",
@@ -34,7 +35,7 @@ function initial(p?: ProductSummary): FormState {
     categoryId: p?.category?.id ?? "",
     unit: p?.unit ?? "pcs",
     price: birrInput(p?.sellPrice),
-    vat: String((p?.taxRateBp ?? DEFAULT_VAT_BP) / 100),
+    vat: String((p?.taxRateBp ?? defaultVatBp) / 100),
     priceIncludesTax: p?.priceIncludesTax ?? true,
     trackStock: p?.trackStock ?? true,
     reorderLevel: String(p?.reorderLevel ?? 0),
@@ -45,7 +46,8 @@ export function ProductForm({ product, readOnly }: { product?: ProductSummary; r
   const router = useRouter();
   const client = useQueryClient();
   const toast = useToast();
-  const [form, setForm] = useState<FormState>(() => initial(product));
+  const defaultVatBp = useDefaultVatBp();
+  const [form, setForm] = useState<FormState>(() => initial(defaultVatBp, product));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const categories = useQuery({ queryKey: ["catalog", "categories"], queryFn: () => api<CategorySummary[]>("/catalog/categories") });
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));

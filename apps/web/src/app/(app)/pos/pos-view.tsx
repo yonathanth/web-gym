@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AREAS, type MemberSummary, type PendingMembership, type PosCatalog } from "@gym/shared";
+import { AREAS, type DrawerSummary, type MemberSummary, type PendingMembership, type PosCatalog } from "@gym/shared";
 import { Dumbbell, Lock, Minus, Package, Plus, ScanLine, ShoppingCart, Sparkles, Trash2, Wallet, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { MemberPicker } from "../members/member-ui";
@@ -52,7 +52,8 @@ export function PosView() {
   const [discountReason, setDiscountReason] = useState("");
   const [clientRef, setClientRef] = useState(() => crypto.randomUUID());
   const [checkout, setCheckout] = useState(false);
-  const [drawerDialog, setDrawerDialog] = useState<"open" | "close" | null>(null);
+  const [drawerDialog, setDrawerDialog] = useState<"open" | null>(null);
+  const [closing, setClosing] = useState<DrawerSummary | null>(null);
 
   const mayDiscount = can("sales.discount");
   const priced = useMemo(() => priceLines(lines, parseBirr(saleDiscount) ?? 0), [lines, saleDiscount]);
@@ -118,7 +119,7 @@ export function PosView() {
               {open.number} open since {formatDateTime(open.openedAt).split(", ").at(-1)}
             </Badge>
             {can("cash.operate") && (
-              <Button variant="secondary" size="sm" onClick={() => setDrawerDialog("close")}>
+              <Button variant="secondary" size="sm" onClick={() => setClosing(open)}>
                 <Lock /> Close drawer
               </Button>
             )}
@@ -148,6 +149,7 @@ export function PosView() {
           action={can("cash.operate") ? <Button onClick={() => setDrawerDialog("open")}>Open drawer</Button> : undefined}
         />
         {drawerDialog === "open" && <OpenDrawerDialog onClose={() => setDrawerDialog(null)} />}
+        {closing && <CloseDrawerDialog drawer={closing} onClose={() => setClosing(null)} />}
       </>
     );
   }
@@ -327,7 +329,7 @@ export function PosView() {
       </div>
 
       {checkout && <CheckoutDialog total={priced.total} sale={sale} onClose={() => setCheckout(false)} onDone={reset} />}
-      {drawerDialog === "close" && <CloseDrawerDialog drawer={open} onClose={() => setDrawerDialog(null)} />}
+      {closing && <CloseDrawerDialog drawer={closing} onClose={() => setClosing(null)} />}
     </>
   );
 }

@@ -16,10 +16,15 @@
     "db:migrate": "pnpm --filter @gym/api prisma:migrate",
     "db:deploy": "pnpm --filter @gym/api prisma:deploy",
     "db:seed": "pnpm --filter @gym/api prisma:seed",
-    "db:studio": "pnpm --filter @gym/api prisma:studio"
+    "db:studio": "pnpm --filter @gym/api prisma:studio",
+    "db:backup": "node scripts/backup.mjs",
+    "db:restore": "node scripts/restore.mjs",
+    "db:roles": "node scripts/db-roles.mjs",
+    "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",

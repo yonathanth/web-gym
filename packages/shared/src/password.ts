@@ -15,9 +15,10 @@ const COMMON = new Set([
 
 export type PasswordContext = { email?: string; fullName?: string };
 
-export function passwordProblems(password: string, context: PasswordContext = {}): string[] {
+export function passwordProblems(password: string, context: PasswordContext = {}, minLength: number = PASSWORD_MIN_LENGTH): string[] {
   const problems: string[] = [];
-  if (password.length < PASSWORD_MIN_LENGTH) problems.push(`Use at least ${PASSWORD_MIN_LENGTH} characters.`);
+  const min = Math.max(PASSWORD_MIN_LENGTH, minLength);
+  if (password.length < min) problems.push(`Use at least ${min} characters.`);
   if (password.length > PASSWORD_MAX_LENGTH) problems.push(`Use at most ${PASSWORD_MAX_LENGTH} characters.`);
 
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(password)).length;

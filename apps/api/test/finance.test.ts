@@ -199,7 +199,7 @@ describe("point of sale, drawers and day close", () => {
     expect((await cashier.post("/expenses", { date: today, category: "other", description: "Late", amount: 100, method: "cash" })).body.code).toBe("day_closed");
     const late = await cashier.post(`/sales/${saleA.id}/refund`, { lines: [{ saleLineId: saleA.lines[0]!.id, quantity: 1 }], reason: "After close", payments: [{ method: "cash", amount: 2_300 }] });
     expect(late.body.code).toBe("day_closed");
-    await expect(prisma.$executeRaw`INSERT INTO cash_movements (id, session_id, type, amount, reason, business_date, actor_id) SELECT gen_random_uuid(), id, 'pay_in', 1, 'x', business_date, user_id FROM cash_sessions LIMIT 1`).rejects.toThrow(/closed/);
+    await expect(prisma.$executeRaw`INSERT INTO cash_movements (id, session_id, type, amount, reason, business_date, actor_id) SELECT gen_random_uuid(), id, 'pay_in', 1, 'x', business_date, user_id FROM cash_sessions WHERE business_date = ${today}::date LIMIT 1`).rejects.toThrow(/closed/);
   });
 
   it("keeps the finance tables append-only", async () => {

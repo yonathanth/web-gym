@@ -2,13 +2,17 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { hash, verify } from "@node-rs/argon2";
 import { PASSWORD_HISTORY_DEPTH, passwordProblems, type PasswordContext } from "@gym/shared";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { SettingsService } from "../settings/settings.service.js";
 import { randomToken } from "./crypto.service.js";
 
 @Injectable()
 export class PasswordService {
   private readonly dummyHash = hash(randomToken());
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {}
 
   hash(password: string): Promise<string> {
     return hash(password);
@@ -22,8 +26,8 @@ export class PasswordService {
     }
   }
 
-  assertPolicy(password: string, context: PasswordContext) {
-    const problems = passwordProblems(password, context);
+  async assertPolicy(password: string, context: PasswordContext) {
+    const problems = passwordProblems(password, context, (await this.settings.security()).passwordMinLength);
     if (problems.length) throw new BadRequestException({ message: problems.join(" "), code: "password_policy" });
   }
 

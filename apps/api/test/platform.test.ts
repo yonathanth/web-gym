@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_THEME_COLOR } from "@gym/shared";
 import type { PrismaService } from "../src/prisma/prisma.service.js";
+import { SettingsService } from "../src/settings/settings.service.js";
 import { createApp } from "./helpers.js";
 
 describe("platform", () => {
@@ -23,9 +24,24 @@ describe("platform", () => {
 
   it("serves public settings and ignores invalid stored values", async () => {
     await prisma.setting.upsert({ where: { key: "theme.color" }, create: { key: "theme.color", value: "javascript:alert(1)" }, update: { value: "javascript:alert(1)" } });
+    app.get(SettingsService).invalidate();
     expect((await http().get("/api/settings/public")).body.themeColor).toBe(DEFAULT_THEME_COLOR);
     await prisma.setting.update({ where: { key: "theme.color" }, data: { value: "#1E3A8A" } });
+    app.get(SettingsService).invalidate();
     expect((await http().get("/api/settings/public")).body.themeColor).toBe("#1e3a8a");
+  });
+
+  it("rate limits browsers per client but not the web server's own page renders", async () => {
+    const burst = async (forwarded?: string) => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 8; i++) {
+        const batch = await Promise.all(Array.from({ length: 40 }, () => (forwarded ? http().get("/api/settings/public").set("X-Forwarded-For", forwarded) : http().get("/api/settings/public"))));
+        statuses.push(...batch.map((r) => r.status));
+      }
+      return statuses;
+    };
+    expect((await burst()).every((s) => s === 200)).toBe(true);
+    expect(await burst("10.250.0.9")).toContain(429);
   });
 
   it("sets security headers", async () => {

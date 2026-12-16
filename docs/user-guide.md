@@ -1,0 +1,85 @@
+# Web Gym staff guide
+
+Open the gym system at the address on the front-desk PC's favorites (for example `https://192.168.1.10`). Sign in with your own account. Never share it or use someone else's: everything you do is recorded under your name.
+
+What you see depends on your role. If a page says "You don't have access to this page", ask the owner or manager.
+
+## Signing in
+
+- **First time:** sign in with the temporary password you were given, then choose your own (12+ characters, mixing at least three of lowercase, uppercase, numbers and symbols, and not containing your name).
+- **Two-step sign-in:** if your role needs it, scan the QR code with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy) and enter the 6-digit code. Write the recovery codes on paper and keep them safe; each works once if you lose your phone.
+- **Locked out after wrong passwords:** wait the time shown, or ask an admin to unlock you.
+- **Leaving the desk:** sign out from the menu at the top right. The system also signs you out after 30 minutes without activity.
+
+## Front desk
+
+### Start of shift
+
+1. Open **Point of sale**.
+2. Click **Open drawer** and enter the cash in the drawer (the float).
+
+### Selling
+
+1. Search or scan products, click day passes, or pick a pending membership. A sale can mix all three.
+2. Add the member if there is one (optional for retail and passes).
+3. Click **Charge**, choose how they paid, then **Complete sale**.
+   - **Cash:** enter what they handed you to see the change.
+   - **telebirr, CBE Birr, bank or card:** type the transaction reference from their phone or slip. A sale can be split across methods.
+4. Print or open the receipt if they want one. Day pass codes are on the receipt.
+
+Discounts need permission and a reason.
+
+### Memberships
+
+1. **Members:** add the person (name and phone at least).
+2. On the member's page, add a membership on a plan (and the other people for a group plan). It waits as "Waiting for payment".
+3. Sell it at the **Point of sale**. It becomes active when paid. If paid after the planned start date, it starts today.
+
+### Check-in
+
+Open **Check-in** and scan the member's card or day pass code, or search by name or number. The screen says whether they may enter and why not (expired, frozen, wrong area, pass used up).
+
+### Refunds and voids
+
+1. Open the sale in **Sales**.
+2. Use **Refund** for some or all items, or **Void** to cancel a sale made today.
+3. Give a reason.
+
+Above the approval limit, a manager types their own email and password on your screen to approve. Refunded products can go back into stock; refunded memberships and unused passes are cancelled.
+
+### End of shift
+
+1. In **Point of sale**, click **Close drawer**.
+2. Count every note and coin and enter the total.
+3. The system shows whether the drawer is balanced, over or short. You may not see the expected amount before you count; that's deliberate.
+
+## Managers
+
+- **Finance, Cash drawers:** see every drawer; put cash in or take it out (bank deposits, change), and force-close a drawer someone forgot, with a reason.
+- **Finance, Expenses:** record expenses. Mistakes are fixed with a reversal, not by editing.
+- **Finance, Days:** at the end of the day, after every drawer is closed, open the day and click **Close day**. A closed day is locked for good: nothing more can be sold, refunded or spent on it, so check the figures first.
+- **Inventory:** receive stock from suppliers, adjust for damage or loss (with a reason), and run stock counts.
+
+## Owner and accountant
+
+- **Dashboard:** today's sales, the month so far, members, low stock and warnings. A red "Backups need attention" box means the backup drive needs checking; see the deployment guide.
+- **Analytics:** pick a date range. Reports cover:
+  - sales trends;
+  - categories, payment methods and staff;
+  - daily sales;
+  - VAT by rate;
+  - product margins;
+  - memberships (new, renewals, churn, expiring soon, with phone numbers to call);
+  - check-in busy times.
+
+  **Excel** downloads the report; **Print / PDF** prints it or saves it as a PDF.
+- **Users and roles:** create one account per person, choose their role, and disable accounts the day someone leaves.
+- **Settings:** business details and TIN for receipts, theme color, default VAT for new items, the refund approval limit, and the security policy.
+- **Audit log:** who did what and when. Run **Verify integrity** weekly; it confirms nobody has altered the log.
+
+## Good habits
+
+- Close drawers and the day every day.
+- Never write passwords on the desk or share accounts.
+- Keep the USB backup drive plugged in overnight, and take it off-site once a week as agreed with the owner.
+- Receipts from this system are not fiscal receipts until the fiscal integration is live. Follow the gym's current fiscal procedure.

@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, Eye, EyeOff, X } from "lucide-react";
-import { PASSWORD_MIN_LENGTH, passwordProblems, type PasswordContext } from "@gym/shared";
+import { passwordProblems, type PasswordContext } from "@gym/shared";
 import { useState, type InputHTMLAttributes } from "react";
+import { usePasswordMinLength } from "@/lib/app-settings";
 import { cn } from "@/lib/cn";
 import { Input } from "../ui/field";
 
@@ -24,9 +25,10 @@ export function PasswordInput({ className, ...props }: InputHTMLAttributes<HTMLI
 }
 
 export function PasswordChecklist({ password, context }: { password: string; context?: PasswordContext }) {
-  const problems = passwordProblems(password, context);
+  const min = usePasswordMinLength();
+  const problems = passwordProblems(password, context, min);
   const rules = [
-    { label: `At least ${PASSWORD_MIN_LENGTH} characters`, ok: password.length >= PASSWORD_MIN_LENGTH },
+    { label: `At least ${min} characters`, ok: password.length >= min },
     { label: "Three of: lowercase, uppercase, numbers, symbols", ok: !problems.some((p) => p.startsWith("Mix")) && password.length > 0 },
     { label: "Not common, repetitive or personal", ok: password.length > 0 && !problems.some((p) => /common|repeating|name/.test(p)) },
   ];

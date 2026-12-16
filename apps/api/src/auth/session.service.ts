@@ -6,6 +6,7 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { randomToken, sha256 } from "../security/crypto.service.js";
 import { SECURITY_POLICY } from "../security/policy.js";
+import { SettingsService } from "../settings/settings.service.js";
 import type { AuthUser } from "./auth.types.js";
 
 export type SessionTokens = { access: string; refresh: string; expiresAt: Date };
@@ -16,7 +17,7 @@ export const userWithRoles = {
 
 type UserWithRoles = Prisma.UserGetPayload<{ include: typeof userWithRoles }>;
 
-export function toAuthUser(user: UserWithRoles): AuthUser {
+export function toAuthUser(user: UserWithRoles, mfaForAll = false): AuthUser {
   const roles = user.roles.map(({ role }) => ({ id: role.id, name: role.name, isOwner: role.isOwner }));
   const isOwner = roles.some((r) => r.isOwner);
   const permissions: Permission[] = isOwner
@@ -32,8 +33,19 @@ export function toAuthUser(user: UserWithRoles): AuthUser {
     isOwner,
     permissions,
     permissionSet: new Set(permissions),
-    mfaRequired: requiresMfa(permissions),
+    mfaRequired: mfaForAll || requiresMfa(permissions),
   };
+}
+
+type SessionTimes = { revokedAt: Date | null; expiresAt: Date; lastSeenAt: Date; createdAt: Date };
+
+function alive(policy: { sessionIdleMinutes: number; sessionMaxHours: number }, session: SessionTimes, now: number) {
+  return (
+    !session.revokedAt &&
+    session.expiresAt.getTime() > now &&
+    session.createdAt.getTime() + policy.sessionMaxHours * 3_600_000 > now &&
+    session.lastSeenAt.getTime() + policy.sessionIdleMinutes * 60_000 > now
+  );
 }
 
 export type RefreshResult = { kind: "rotated"; tokens: SessionTokens } | { kind: "grace" } | { kind: "invalid" };
@@ -43,6 +55,7 @@ export class SessionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   private issue(expiresAt: Date) {
@@ -61,7 +74,8 @@ export class SessionService {
 
   async create(userId: string, mfaVerified: boolean, tx?: Prisma.TransactionClient): Promise<{ id: string; tokens: SessionTokens }> {
     const ctx = requestContext();
-    const expiresAt = new Date(Date.now() + SECURITY_POLICY.sessionMaxMs);
+    const { sessionMaxHours } = await this.settings.security();
+    const expiresAt = new Date(Date.now() + sessionMaxHours * 3_600_000);
     const { tokens, data } = this.issue(expiresAt);
     const session = await (tx ?? this.prisma).session.create({
       data: { ...data, userId, mfaVerified, expiresAt, ip: ctx.ip, userAgent: ctx.userAgent },
@@ -70,8 +84,8 @@ export class SessionService {
     return { id: session.id, tokens };
   }
 
-  private isAlive(session: { revokedAt: Date | null; expiresAt: Date; lastSeenAt: Date }, now: number) {
-    return !session.revokedAt && session.expiresAt.getTime() > now && session.lastSeenAt.getTime() + SECURITY_POLICY.sessionIdleMs > now;
+  private async isAlive(session: SessionTimes, now: number) {
+    return alive(await this.settings.security(), session, now);
   }
 
   async authenticate(accessToken: string): Promise<{ sessionId: string; user: AuthUser } | null> {
@@ -80,14 +94,14 @@ export class SessionService {
       where: { accessHash: sha256(accessToken) },
       include: { user: { include: userWithRoles } },
     });
-    if (!session || !this.isAlive(session, now) || session.accessExpiresAt.getTime() <= now) return null;
+    if (!session || !(await this.isAlive(session, now)) || session.accessExpiresAt.getTime() <= now) return null;
     if (session.user.status !== "active") return null;
     if (session.user.mfaEnabledAt && !session.mfaVerified) return null;
 
     if (now - session.lastSeenAt.getTime() > SECURITY_POLICY.lastSeenWriteIntervalMs) {
       await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: new Date(now) } });
     }
-    return { sessionId: session.id, user: toAuthUser(session.user) };
+    return { sessionId: session.id, user: toAuthUser(session.user, (await this.settings.security()).mfaForAll) };
   }
 
   async refresh(refreshToken: string): Promise<RefreshResult> {
@@ -96,7 +110,7 @@ export class SessionService {
     const session = await this.prisma.session.findUnique({ where: { refreshHash: hash }, include: { user: { select: { status: true } } } });
 
     if (session) {
-      if (!this.isAlive(session, now) || session.user.status !== "active") return { kind: "invalid" };
+      if (!(await this.isAlive(session, now)) || session.user.status !== "active") return { kind: "invalid" };
       const { tokens, data } = this.issue(session.expiresAt);
       const updated = await this.prisma.session.updateMany({
         where: { id: session.id, refreshHash: hash, revokedAt: null },
@@ -146,8 +160,9 @@ export class SessionService {
   async list(userId: string, currentSessionId?: string): Promise<SessionInfo[]> {
     const now = Date.now();
     const sessions = await this.prisma.session.findMany({ where: { userId, revokedAt: null, expiresAt: { gt: new Date(now) } }, orderBy: { lastSeenAt: "desc" } });
+    const policy = await this.settings.security();
     return sessions
-      .filter((s) => this.isAlive(s, now))
+      .filter((s) => alive(policy, s, now))
       .map((s) => ({
         id: s.id,
         current: s.id === currentSessionId,

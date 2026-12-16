@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { AuditService } from "../audit/audit.service.js";
 import { rethrowUnique } from "../catalog/mappers.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { SettingsService } from "../settings/settings.service.js";
 import { dbDate } from "./status.js";
 
 type PlanInput = z.output<typeof planSchema>;
@@ -14,6 +15,7 @@ export class PlansService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   async listPlans(includeArchived: boolean): Promise<PlanSummary[]> {
@@ -49,9 +51,10 @@ export class PlansService {
 
   async savePlan(id: string | null, input: PlanInput) {
     const before = id ? await this.getPlan(id) : null;
+    const taxRateBp = input.taxRateBp ?? (id ? undefined : await this.settings.defaultVatBp());
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const plan = id ? await tx.membershipPlan.update({ where: { id }, data: input }) : await tx.membershipPlan.create({ data: input });
+        const plan = id ? await tx.membershipPlan.update({ where: { id }, data: input }) : await tx.membershipPlan.create({ data: { ...input, taxRateBp } });
         await this.audit.record(
           {
             action: !before ? "plan.create" : before.price !== plan.price ? "plan.price_change" : "plan.update",
@@ -107,9 +110,10 @@ export class PlansService {
 
   async savePass(id: string | null, input: PassInput) {
     const before = id ? await this.getPass(id) : null;
+    const taxRateBp = input.taxRateBp ?? (id ? undefined : await this.settings.defaultVatBp());
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const pass = id ? await tx.passProduct.update({ where: { id }, data: input }) : await tx.passProduct.create({ data: input });
+        const pass = id ? await tx.passProduct.update({ where: { id }, data: input }) : await tx.passProduct.create({ data: { ...input, taxRateBp } });
         await this.audit.record(
           {
             action: !before ? "pass_product.create" : before.price !== pass.price ? "pass_product.price_change" : "pass_product.update",

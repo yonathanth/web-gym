@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AREAS, DEFAULT_VAT_BP, passProductSchema, type Area, type DayPassSummary, type PassProductSummary } from "@gym/shared";
+import { AREAS, passProductSchema, type Area, type DayPassSummary, type PassProductSummary } from "@gym/shared";
 import { Archive, ArchiveRestore, Dumbbell, Pencil, Plus, Sparkles, Ticket } from "lucide-react";
 import { useState } from "react";
 import { Badge, type BadgeTone, Button, Card, CardHeader, Chip, EmptyState, IconButton, IconTile, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
@@ -11,6 +11,7 @@ import { Field, Input, Select, Textarea, Toggle } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useToast } from "@/components/ui/toast";
 import { api, type ApiError } from "@/lib/api";
+import { useDefaultVatBp } from "@/lib/app-settings";
 import { birrInput, money, parseBirr } from "@/lib/money";
 import { useCan } from "@/lib/session";
 
@@ -23,6 +24,7 @@ const PASS_STATUS: Record<DayPassSummary["status"], { label: string; tone: Badge
 };
 
 function PassDialog({ pass, onClose }: { pass: PassProductSummary | null; onClose: () => void }) {
+  const defaultVatBp = useDefaultVatBp();
   const client = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState({
@@ -30,7 +32,7 @@ function PassDialog({ pass, onClose }: { pass: PassProductSummary | null; onClos
     description: pass?.description ?? "",
     area: pass?.area ?? ("gym" as Area),
     price: birrInput(pass?.price),
-    vat: String((pass?.taxRateBp ?? DEFAULT_VAT_BP) / 100),
+    vat: String((pass?.taxRateBp ?? defaultVatBp) / 100),
     priceIncludesTax: pass?.priceIncludesTax ?? true,
     validityDays: String(pass?.validityDays ?? 1),
     entries: String(pass?.entries ?? 1),

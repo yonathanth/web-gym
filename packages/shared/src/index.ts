@@ -8,3 +8,5 @@ export * from "./inventory.js";
 export * from "./dates.js";
 export * from "./members.js";
 export * from "./finance.js";
+export * from "./analytics.js";
+export * from "./settings.js";

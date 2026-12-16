@@ -68,11 +68,11 @@ describe("encryption", () => {
 
 describe("lockout", () => {
   it("locks every 5 failures with growing durations", () => {
-    expect(lockoutDuration(4)).toBeNull();
-    expect(lockoutDuration(5)).toBe(15 * 60_000);
-    expect(lockoutDuration(6)).toBeNull();
-    expect(lockoutDuration(10)).toBe(30 * 60_000);
-    expect(lockoutDuration(100)).toBe(24 * 60 * 60_000);
+    expect(lockoutDuration(4, 5)).toBeNull();
+    expect(lockoutDuration(5, 5)).toBe(15 * 60_000);
+    expect(lockoutDuration(6, 5)).toBeNull();
+    expect(lockoutDuration(10, 5)).toBe(30 * 60_000);
+    expect(lockoutDuration(100, 5)).toBe(24 * 60 * 60_000);
   });
 });
 

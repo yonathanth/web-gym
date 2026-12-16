@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui";
 import { EmptyState, Skeleton } from "@/components/ui/feedback";
 import { api, type ApiError } from "@/lib/api";
+import { useAppSettings } from "@/lib/app-settings";
 import { formatDateTime } from "@/lib/format";
 import { plainMoney } from "@/lib/money";
 
@@ -20,6 +21,8 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 
 export function ReceiptView({ id, businessName }: { id: string; businessName: string }) {
   const sale = useQuery({ queryKey: ["sales", id], queryFn: () => api<SaleDetail>(`/sales/${id}`) });
+  const settings = useAppSettings().data;
+  const biz = settings?.business;
   if (sale.isLoading) return <Skeleton className="mx-auto mt-10 h-96 w-80 rounded-2xl" />;
   if (!sale.data) return <EmptyState title="Receipt not found" body={(sale.error as ApiError | null)?.message} />;
   const s = sale.data;
@@ -32,7 +35,12 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
       </Button>
       <article className="print-area w-[80mm] bg-white p-4 font-mono text-[12px] leading-relaxed text-black shadow-card print:shadow-none">
         <header className="mb-3 text-center">
-          <p className="text-base font-bold">{businessName}</p>
+          <p className="text-base font-bold">{biz?.name ?? businessName}</p>
+          {biz?.legalName && <p>{biz.legalName}</p>}
+          {biz?.address && <p>{biz.address}</p>}
+          {biz?.phone && <p>Tel {biz.phone}</p>}
+          {settings?.receipt.showTin && biz?.tin && <p>TIN {biz.tin}</p>}
+          {settings?.receipt.showTin && biz?.vatNumber && <p>VAT reg. {biz.vatNumber}</p>}
           <p>Receipt {s.number}</p>
           <p>{formatDateTime(s.at)}</p>
           {s.cashier && <p>Served by {s.cashier.fullName}</p>}
@@ -82,7 +90,7 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
         {s.status !== "completed" && <p className="border-t border-dashed border-black py-2 text-center font-bold uppercase">{s.status === "voided" ? "Voided" : "Refunds recorded"}</p>}
         <footer className="border-t border-dashed border-black pt-2 text-center">
           <p className="font-bold">NOT A FISCAL RECEIPT</p>
-          <p>Thank you</p>
+          {settings?.receipt.footer && <p className="whitespace-pre-line">{settings.receipt.footer}</p>}
         </footer>
       </article>
     </main>

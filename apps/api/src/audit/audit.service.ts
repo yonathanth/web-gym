@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { AuditEntry, AuditPage, AuditVerifyResponse } from "@gym/shared";
-import { auditQuerySchema } from "@gym/shared";
+import { AUDIT_EXPORT_MAX, auditExportQuerySchema, auditQuerySchema } from "@gym/shared";
 import type { z } from "zod";
 import { requestContext } from "../common/request-context.js";
 import { Prisma } from "../generated/prisma/client.js";
@@ -110,8 +110,8 @@ export class AuditService {
     });
   }
 
-  async list(query: z.output<typeof auditQuerySchema>): Promise<AuditPage> {
-    const where: Prisma.AuditLogWhereInput = {
+  private where(query: Omit<z.output<typeof auditQuerySchema>, "limit">): Prisma.AuditLogWhereInput {
+    return {
       ...(query.cursor ? { id: { lt: BigInt(query.cursor) } } : {}),
       ...(query.action ? { action: { startsWith: query.action } } : {}),
       ...(query.actorId ? { actorId: query.actorId } : {}),
@@ -120,14 +120,17 @@ export class AuditService {
       ...(query.from || query.to
         ? {
             at: {
-              ...(query.from ? { gte: new Date(`${query.from}T00:00:00`) } : {}),
-              ...(query.to ? { lt: new Date(new Date(`${query.to}T00:00:00`).getTime() + 86_400_000) } : {}),
+              ...(query.from ? { gte: new Date(`${query.from}T00:00:00+03:00`) } : {}),
+              ...(query.to ? { lt: new Date(new Date(`${query.to}T00:00:00+03:00`).getTime() + 86_400_000) } : {}),
             },
           }
         : {}),
     };
+  }
+
+  async list(query: z.output<typeof auditQuerySchema>): Promise<AuditPage> {
     const rows = await this.prisma.auditLog.findMany({
-      where,
+      where: this.where(query),
       orderBy: { id: "desc" },
       take: query.limit + 1,
       include: { actor: { select: { id: true, fullName: true, email: true } } },
@@ -148,6 +151,16 @@ export class AuditService {
       meta: r.meta,
     }));
     return { entries, nextCursor: rows.length > query.limit ? Number(page[page.length - 1]!.id) : null };
+  }
+
+  async exportRows(query: z.output<typeof auditExportQuerySchema>) {
+    const rows = await this.prisma.auditLog.findMany({
+      where: this.where(query),
+      orderBy: { id: "asc" },
+      take: AUDIT_EXPORT_MAX + 1,
+      include: { actor: { select: { fullName: true, email: true } } },
+    });
+    return { rows: rows.slice(0, AUDIT_EXPORT_MAX), truncated: rows.length > AUDIT_EXPORT_MAX };
   }
 
   async verify(): Promise<AuditVerifyResponse> {

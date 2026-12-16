@@ -11,3 +11,7 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - unrs-resolver
+
+overrides:
+  "effect@<3.22.1": "3.22.6"
+  "minimatch@>=11.0.0 <11.0.10": "11.0.13"

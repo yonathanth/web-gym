@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { passwordProblems, type Me } from "@gym/shared";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
+import { usePasswordMinLength } from "@/lib/app-settings";
 import { ME_KEY } from "@/lib/session";
 import { Button } from "../ui/button";
 import { Alert } from "../ui/feedback";
@@ -29,7 +30,8 @@ export function ChangePasswordForm({ me, onDone, submitLabel = "Change password"
     },
   });
 
-  const weak = passwordProblems(next, me).length > 0;
+  const minLength = usePasswordMinLength();
+  const weak = passwordProblems(next, me, minLength).length > 0;
   const mismatch = confirm.length > 0 && confirm !== next;
 
   const submit = (e: FormEvent) => {

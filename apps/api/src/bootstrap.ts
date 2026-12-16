@@ -19,7 +19,7 @@ export function configureApp(app: INestApplication, env: Env) {
         directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
       },
       crossOriginResourcePolicy: { policy: "same-site" },
-      hsts: env.NODE_ENV === "production" ? { maxAge: 63_072_000, includeSubDomains: true, preload: true } : false,
+      hsts: env.NODE_ENV === "production" ? { maxAge: 31_536_000, includeSubDomains: false, preload: false } : false,
       referrerPolicy: { policy: "no-referrer" },
       frameguard: { action: "deny" },
     }),
@@ -35,6 +35,10 @@ export function configureApp(app: INestApplication, env: Env) {
     maxAge: 600,
   });
 
+  app.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use(cookieParser());
   app.use(requestContextMiddleware);
   app.setGlobalPrefix("api");

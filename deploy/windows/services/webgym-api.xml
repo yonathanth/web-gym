@@ -1,0 +1,26 @@
+<service>
+  <id>webgym-api</id>
+  <name>Web Gym API</name>
+  <description>Web Gym API server. Listens on 127.0.0.1:4000 only; Caddy forwards /api to it.</description>
+  <executable>{{NODE}}</executable>
+  <arguments>dist\main.js</arguments>
+  <workingdirectory>{{ROOT}}\app\apps\api</workingdirectory>
+  <env name="NODE_ENV" value="production" />
+  <env name="ENV_FILE" value="{{ROOT}}\app\.env" />
+  <serviceaccount>
+    <username>NT AUTHORITY\LocalService</username>
+  </serviceaccount>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>{{PG_SERVICE}}</depend>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="2 min" />
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>{{ROOT}}\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>10</keepFiles>
+  </log>
+</service>

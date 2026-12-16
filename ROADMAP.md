@@ -30,14 +30,14 @@ POS cart mixing products, memberships, and passes; discounts by permission; spli
 `FiscalProvider` interface, fiscal queue with retries, credit notes for refunds, failure dashboard, SantimPay (or accredited provider) adapter once their API is confirmed.
 **Done when:** every sale and refund has a fiscal status, and the sandbox provider issues receipts with IRN/QR printed.
 
-## 8. Analytics and reports
+## 8. Analytics and reports (done)
 Dashboard KPIs; revenue by period, category, payment method, staff; top products and margin; membership active/new/churn/expiring; check-in heatmap; VAT and daily sales reports; Excel/PDF export.
 **Done when:** report totals match the ledger for any date range.
 
-## 9. Settings and admin tools
+## 9. Settings and admin tools (done)
 Theme color picker with contrast check, business info and TIN, VAT rate, receipt footer, security policy (password, session timeouts, MFA), audit log viewer and export, backup/restore scripts.
 **Done when:** changing the theme recolors the app live; a backup restores to a fresh database.
 
-## 10. Hardening and launch
+## 10. Hardening and launch (built; on-site install pending)
 Security review (OWASP ASVS checklist), dependency audit, end-to-end tests of the main flows, production Docker images, reverse proxy with TLS, least-privilege DB user, log rotation, monitoring, security document for INSA, user guide, go-live data seeding.
 **Done when:** a clean server is deployed from the docs alone, and the INSA checklist has evidence for every item.

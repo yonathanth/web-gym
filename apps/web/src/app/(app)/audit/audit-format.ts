@@ -73,6 +73,14 @@ const LABELS: Record<string, string> = {
   "expense.create": "Recorded expense",
   "expense.reverse": "Reversed expense",
   "day.close": "Closed business day",
+  "export.report": "Exported a report",
+  "export.members": "Exported member data",
+  "export.audit": "Exported the audit log",
+  "settings.business": "Changed business details",
+  "settings.receipt": "Changed receipt settings",
+  "settings.money": "Changed VAT or approval limit",
+  "settings.theme": "Changed theme color",
+  "settings.security": "Changed security policy",
 };
 
 export function actionLabel(action: string): string {
@@ -94,12 +102,14 @@ export const ACTION_GROUPS = [
   { value: "drawer.", label: "Cash drawers" },
   { value: "expense.", label: "Expenses" },
   { value: "day.", label: "Day close" },
+  { value: "export.", label: "Exports" },
+  { value: "settings.", label: "Settings changes" },
   { value: "audit.", label: "Audit checks" },
 ] as const;
 
 export function actionTone(action: string): "neutral" | "danger" | "warning" | "brand" {
   if (/failed|locked|reuse/.test(action)) return "danger";
-  if (/reset|disabled|delete|revoked|archive|price_change|adjust|count|void|refund|force_close|reverse|pay_out/.test(action)) return "warning";
+  if (/reset|disabled|delete|revoked|archive|price_change|adjust|count|void|refund|force_close|reverse|pay_out|export.members|export.audit|settings.security/.test(action)) return "warning";
   if (/create|enabled/.test(action)) return "brand";
   return "neutral";
 }

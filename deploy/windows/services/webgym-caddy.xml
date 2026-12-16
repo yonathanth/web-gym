@@ -1,0 +1,22 @@
+<service>
+  <id>webgym-caddy</id>
+  <name>Web Gym HTTPS</name>
+  <description>Caddy reverse proxy: HTTPS on port 443 for the Web Gym app.</description>
+  <executable>{{ROOT}}\bin\caddy.exe</executable>
+  <arguments>run --config "{{ROOT}}\app\deploy\windows\Caddyfile" --adapter caddyfile</arguments>
+  <workingdirectory>{{ROOT}}\data</workingdirectory>
+  <env name="GYM_HOST" value="{{GYM_HOST}}" />
+  <serviceaccount>
+    <username>NT AUTHORITY\LocalService</username>
+  </serviceaccount>
+  <startmode>Automatic</startmode>
+  <depend>webgym-web</depend>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>{{ROOT}}\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

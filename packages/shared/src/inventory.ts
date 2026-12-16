@@ -96,7 +96,7 @@ export const productSchema = z.object({
   categoryId: z.uuid().nullable().optional(),
   unit: z.enum(UNITS).default("pcs"),
   sellPrice: santim,
-  taxRateBp: z.number().int().min(0).max(5000).default(DEFAULT_VAT_BP),
+  taxRateBp: z.number().int().min(0).max(5000).optional(),
   priceIncludesTax: z.boolean().default(true),
   trackStock: z.boolean().default(true),
   reorderLevel: z.number().int().min(0).max(MAX_QUANTITY).default(0),

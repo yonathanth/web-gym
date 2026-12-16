@@ -2,14 +2,15 @@
 
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import type { AuditEntry, AuditPage, AuditVerifyResponse } from "@gym/shared";
-import { ChevronDown, ScrollText, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, FileSpreadsheet, ScrollText, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useState } from "react";
 import { Badge, Button, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Alert } from "@/components/ui/feedback";
 import { Field, Input, Select } from "@/components/ui/field";
-import { api, type ApiError } from "@/lib/api";
+import { useToast } from "@/components/ui/toast";
+import { api, download, type ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { describeUserAgent, formatDateTime } from "@/lib/format";
 import { ACTION_GROUPS, actionLabel, actionTone } from "./audit-format";
@@ -54,6 +55,8 @@ export function AuditView() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
 
   const filters = { action, from, to, entityType, entityId };
   const log = useInfiniteQuery({
@@ -77,9 +80,29 @@ export function AuditView() {
         title="Audit log"
         subtitle="Every sign-in and change, in order. Entries can't be edited or deleted."
         actions={
-          <Button variant="secondary" onClick={() => verify.mutate()} loading={verify.isPending}>
-            <ShieldCheck /> Verify integrity
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              loading={exporting}
+              onClick={async () => {
+                setExporting(true);
+                const q = new URLSearchParams();
+                for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
+                try {
+                  await download(`/audit/export?${q.toString()}`);
+                } catch (e) {
+                  toast((e as ApiError).message, "error");
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              <FileSpreadsheet /> Export
+            </Button>
+            <Button variant="secondary" onClick={() => verify.mutate()} loading={verify.isPending}>
+              <ShieldCheck /> Verify integrity
+            </Button>
+          </div>
         }
       />
 

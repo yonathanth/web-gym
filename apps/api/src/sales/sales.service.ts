@@ -143,6 +143,9 @@ function assertPaymentsMatch(payments: PaymentInput[], total: number, what: stri
   }
 }
 
+// The app database user has no UPDATE on sales, so a row lock (FOR UPDATE) is not available here.
+const SALE_LOCK_NAMESPACE = 7_310_003;
+
 @Injectable()
 export class SalesService {
   constructor(
@@ -405,7 +408,7 @@ export class SalesService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await this.posting.forPosting(tx, today);
-        await tx.$queryRaw`SELECT id FROM sales WHERE id = ${o.saleId}::uuid FOR UPDATE`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SALE_LOCK_NAMESPACE}::int, hashtext(${o.saleId}))`;
         if (o.kind === "refund") {
           const voided = await tx.refund.count({ where: { saleId: o.saleId, kind: "void" } });
           if (voided) throw new BadRequestException({ message: "This sale was voided.", code: "sale_voided" });

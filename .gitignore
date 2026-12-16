@@ -16,3 +16,4 @@ backups/
 .DS_Store
 Thumbs.db
 *.log
+e2e/.work/

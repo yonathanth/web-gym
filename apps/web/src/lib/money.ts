@@ -16,3 +16,7 @@ export function birrInput(santim: number | null | undefined): string {
 
 export const money = (santim: number) => formatSantim(santim);
 export const plainMoney = (santim: number) => formatSantim(santim, { symbol: false });
+
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+export const compactBirr = (santim: number) => compact.format(santim / 100);
+export const percent = (ratio: number) => `${(ratio * 100).toFixed(1)}%`;

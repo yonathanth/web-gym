@@ -1,0 +1,27 @@
+<service>
+  <id>webgym-web</id>
+  <name>Web Gym Web</name>
+  <description>Web Gym staff app (Next.js). Listens on 127.0.0.1:3000 only; Caddy serves it over HTTPS.</description>
+  <executable>{{NODE}}</executable>
+  <arguments>node_modules\next\dist\bin\next start -p 3000 -H 127.0.0.1</arguments>
+  <workingdirectory>{{ROOT}}\app\apps\web</workingdirectory>
+  <env name="NODE_ENV" value="production" />
+  <env name="API_INTERNAL_URL" value="http://127.0.0.1:4000" />
+  <env name="NEXT_TELEMETRY_DISABLED" value="1" />
+  <serviceaccount>
+    <username>NT AUTHORITY\LocalService</username>
+  </serviceaccount>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>webgym-api</depend>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="2 min" />
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>{{ROOT}}\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>10</keepFiles>
+  </log>
+</service>

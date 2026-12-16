@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
-import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { ThrottlerModule } from "@nestjs/throttler";
 import { LoggerModule } from "nestjs-pino";
 import { AuditModule } from "./audit/audit.module.js";
 import { AuthGuard } from "./auth/auth.guard.js";
@@ -11,7 +11,9 @@ import { MembersModule } from "./members/members.module.js";
 import { CashModule } from "./cash/cash.module.js";
 import { FinanceModule } from "./finance/finance.module.js";
 import { SalesModule } from "./sales/sales.module.js";
+import { AnalyticsModule } from "./analytics/analytics.module.js";
 import { CsrfGuard } from "./auth/csrf.guard.js";
+import { ClientThrottlerGuard } from "./common/throttler.guard.js";
 import { AllExceptionsFilter } from "./common/all-exceptions.filter.js";
 import { loggerOptions } from "./common/logger.js";
 import { ConfigModule, ENV } from "./config/config.module.js";
@@ -42,10 +44,11 @@ import { UsersModule } from "./users/users.module.js";
     FinanceModule,
     CashModule,
     SalesModule,
+    AnalyticsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ClientThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

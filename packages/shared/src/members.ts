@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_VAT_BP, MAX_PRICE_SANTIM } from "./inventory.js";
+import { MAX_PRICE_SANTIM } from "./inventory.js";
 import type { DurationUnit } from "./dates.js";
 
 export const AREAS = { gym: "Gym", spa: "Spa" } as const;
@@ -33,7 +33,7 @@ export const planSchema = z
     durationValue: z.number().int().min(1, "Duration must be at least 1").max(365),
     durationUnit: z.enum(["day", "week", "month", "year"]),
     price: santim,
-    taxRateBp: z.number().int().min(0).max(5000).default(DEFAULT_VAT_BP),
+    taxRateBp: z.number().int().min(0).max(5000).optional(),
     priceIncludesTax: z.boolean().default(true),
     access: z.array(areaSchema).min(1, "Pick at least one area").transform((a) => [...new Set(a)].sort()),
     maxFreezeDays: z.number().int().min(0).max(365).default(0),
@@ -47,7 +47,7 @@ export const passProductSchema = z.object({
   description: z.string().trim().max(300).optional().default(""),
   area: areaSchema,
   price: santim,
-  taxRateBp: z.number().int().min(0).max(5000).default(DEFAULT_VAT_BP),
+  taxRateBp: z.number().int().min(0).max(5000).optional(),
   priceIncludesTax: z.boolean().default(true),
   validityDays: z.number().int().min(1).max(90).default(1),
   entries: z.number().int().min(1).max(100).default(1),

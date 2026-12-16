@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AREAS, DEFAULT_VAT_BP, formatDuration, planSchema, type Area, type PlanSummary } from "@gym/shared";
+import { AREAS, formatDuration, planSchema, type Area, type PlanSummary } from "@gym/shared";
 import { Archive, ArchiveRestore, Pencil, Plus, User, Users } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, Chip, EmptyState, IconButton, IconTile, PageHeader, Skeleton } from "@/components/ui";
@@ -12,10 +12,12 @@ import { Field, Input, Select, Textarea, Toggle } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useToast } from "@/components/ui/toast";
 import { api, type ApiError } from "@/lib/api";
+import { useDefaultVatBp } from "@/lib/app-settings";
 import { birrInput, money, parseBirr } from "@/lib/money";
 import { useCan } from "@/lib/session";
 
 function PlanDialog({ plan, onClose }: { plan: PlanSummary | null; onClose: () => void }) {
+  const defaultVatBp = useDefaultVatBp();
   const client = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState({
@@ -26,7 +28,7 @@ function PlanDialog({ plan, onClose }: { plan: PlanSummary | null; onClose: () =
     durationValue: String(plan?.durationValue ?? 1),
     durationUnit: plan?.durationUnit ?? ("month" as PlanSummary["durationUnit"]),
     price: birrInput(plan?.price),
-    vat: String((plan?.taxRateBp ?? DEFAULT_VAT_BP) / 100),
+    vat: String((plan?.taxRateBp ?? defaultVatBp) / 100),
     priceIncludesTax: plan?.priceIncludesTax ?? true,
     access: plan?.access ?? (["gym"] as Area[]),
     maxFreezeDays: String(plan?.maxFreezeDays ?? 0),
