@@ -160,13 +160,21 @@ export class SalesService {
     private readonly settings: SettingsService,
   ) {}
 
-  async detail(id: string): Promise<SaleDetail> {
+  async detail(id: string, auth: AuthContext): Promise<SaleDetail> {
+    const sale = await this.prisma.sale.findUnique({ where: { id }, include: saleInclude });
+    if (!sale || (!auth.user.permissionSet.has("sales.view_all") && sale.cashierId !== auth.user.id)) throw new NotFoundException({ message: "Sale not found.", code: "not_found" });
+    return toDetail(sale);
+  }
+
+  private async load(id: string): Promise<SaleDetail> {
     const sale = await this.prisma.sale.findUnique({ where: { id }, include: saleInclude });
     if (!sale) throw new NotFoundException({ message: "Sale not found.", code: "not_found" });
     return toDetail(sale);
   }
 
-  async list(query: z.output<typeof saleListQuerySchema>): Promise<SalePage> {
+  async list(input: z.output<typeof saleListQuerySchema>, auth: AuthContext): Promise<SalePage> {
+    const today = businessToday();
+    const query = auth.user.permissionSet.has("sales.view_all") ? input : { ...input, cashierId: auth.user.id, from: today, to: today };
     const digits = query.search?.replace(/\D/g, "").slice(0, 9);
     const where: Prisma.SaleWhereInput = {
       ...(query.from || query.to ? { businessDate: { ...(query.from ? { gte: dbDate(query.from) } : {}), ...(query.to ? { lte: dbDate(query.to) } : {}) } } : {}),
@@ -286,7 +294,7 @@ export class SalesService {
         );
         return sale.id;
       });
-      return this.detail(id);
+      return this.load(id);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const again = await this.prisma.sale.findUnique({ where: { clientRef: input.clientRef }, select: { id: true, cashierId: true } });
@@ -299,7 +307,7 @@ export class SalesService {
 
   private async replay(existing: { id: string; cashierId: string }, auth: AuthContext) {
     if (existing.cashierId !== auth.user.id) throw new ConflictException({ message: "This sale was already recorded.", code: "duplicate_sale" });
-    return this.detail(existing.id);
+    return this.load(existing.id);
   }
 
   private async resolveLines(tx: Tx, lines: z.output<typeof createSaleSchema>["lines"]) {
@@ -364,7 +372,7 @@ export class SalesService {
     const approver = await this.approval(preview.total, input.approval, auth);
 
     await this.execute({ saleId, kind: "refund", reason: input.reason, requests: input.lines, approver, auth, payments: () => input.payments, drawer: (tx) => this.cash.lockOpenFor(tx, auth.user.id) });
-    return this.detail(saleId);
+    return this.load(saleId);
   }
 
   async void(saleId: string, input: z.output<typeof voidSchema>, auth: AuthContext): Promise<SaleDetail> {
@@ -385,7 +393,7 @@ export class SalesService {
       payments: () => sale.payments.map((p) => ({ method: p.method, amount: p.amount, reference: p.reference })),
       drawer: async (tx) => ((await this.cash.lockOpenById(tx, sale.sessionId)) ? { id: sale.sessionId } : this.cash.lockOpenFor(tx, auth.user.id)),
     });
-    return this.detail(saleId);
+    return this.load(saleId);
   }
 
   private async approval(total: number, input: z.output<typeof refundSchema>["approval"], auth: AuthContext) {

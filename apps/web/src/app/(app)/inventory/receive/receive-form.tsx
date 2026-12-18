@@ -101,7 +101,7 @@ export function ReceiveForm() {
                         <td className="py-2 pr-3">
                           <p className="font-medium">{l.product.name}</p>
                           <p className="text-xs text-hint">
-                            {l.product.onHand} {l.product.unit} in stock · avg {money(l.product.avgCost)}
+                            {l.product.onHand} {l.product.unit} in stock · avg {money(l.product.avgCost ?? 0)}
                           </p>
                         </td>
                         <td className="py-2 pr-3">

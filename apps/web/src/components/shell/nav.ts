@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = { href: string; label: string; icon: LucideIcon; ready: boolean; anyOf?: Permission[]; devOnly?: boolean };
+export type NavItem = { href: string; label: string; icon: LucideIcon; ready: boolean; anyOf?: Permission[]; devOnly?: boolean; checkIn?: boolean };
 export type NavGroup = { label: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
@@ -28,7 +28,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/pos", label: "Point of sale", icon: ShoppingCart, ready: true, anyOf: ["sales.create"] },
       { href: "/sales", label: "Sales", icon: Receipt, ready: true, anyOf: ["sales.view"] },
-      { href: "/check-in", label: "Check-in", icon: ScanLine, ready: true, anyOf: ["checkin.operate"] },
+      { href: "/check-in", label: "Check-in", icon: ScanLine, ready: true, anyOf: ["checkin.operate"], checkIn: true },
     ],
   },
   {
@@ -54,17 +54,17 @@ export const NAV: NavGroup[] = [
       { href: "/roles", label: "Roles", icon: ShieldCheck, ready: true, anyOf: ["roles.view"] },
       { href: "/audit", label: "Audit log", icon: ScrollText, ready: true, anyOf: ["audit.view"] },
       { href: "/settings", label: "Settings", icon: Settings, ready: true, anyOf: ["settings.manage"] },
-      { href: "/ui", label: "UI kit", icon: Palette, ready: true, devOnly: true },
+      { href: "/ui", label: "UI kit", icon: Palette, ready: true, devOnly: true, anyOf: ["roles.view"] },
     ],
   },
   { label: "You", items: [{ href: "/account", label: "Account & security", icon: KeyRound, ready: true }] },
 ];
 
-export function visibleNav(permissions: readonly string[]): NavGroup[] {
+export function visibleNav(permissions: readonly string[], checkInEnabled: boolean): NavGroup[] {
   const isDev = process.env.NODE_ENV !== "production";
   return NAV.map((group) => ({
     ...group,
-    items: group.items.filter((item) => (!item.devOnly || isDev) && (!item.anyOf || item.anyOf.some((p) => permissions.includes(p)))),
+    items: group.items.filter((item) => (!item.devOnly || isDev) && (!item.checkIn || checkInEnabled) && (!item.anyOf || item.anyOf.some((p) => permissions.includes(p)))),
   })).filter((group) => group.items.length > 0);
 }
 

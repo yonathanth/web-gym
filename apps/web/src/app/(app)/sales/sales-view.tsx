@@ -15,6 +15,7 @@ import { useCan } from "@/lib/session";
 
 export function SalesView() {
   const can = useCan();
+  const all = can("sales.view_all");
   const today = businessToday();
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
@@ -35,10 +36,14 @@ export function SalesView() {
 
   return (
     <>
-      <PageHeader title="Sales" subtitle="Every sale, with refunds and voids. Sales are never edited." actions={can("sales.create") && <ButtonLink href="/pos">New sale</ButtonLink>} />
+      <PageHeader title="Sales" subtitle={all ? "Every sale, with refunds and voids. Sales are never edited." : "Your sales from today. Ask a manager to look up older sales."} actions={can("sales.create") && <ButtonLink href="/pos">New sale</ButtonLink>} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="From">{(p) => <Input {...p} type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="w-44" />}</Field>
-        <Field label="To">{(p) => <Input {...p} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-44" />}</Field>
+        {all && (
+          <>
+            <Field label="From">{(p) => <Input {...p} type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="w-44" />}</Field>
+            <Field label="To">{(p) => <Input {...p} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-44" />}</Field>
+          </>
+        )}
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-hint" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Sale number or member name" className="pl-10" aria-label="Search sales" />
@@ -52,7 +57,7 @@ export function SalesView() {
       {sales.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : !rows.length ? (
-        <EmptyState icon={<Receipt />} title="No sales in this period" />
+        <EmptyState icon={<Receipt />} title={all ? "No sales in this period" : "No sales from you yet today"} />
       ) : (
         <>
           <Table>

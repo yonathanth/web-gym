@@ -1,9 +1,7 @@
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import type { ApprovalInput, Me, MfaSetupResponse, Permission, SessionRestriction } from "@gym/shared";
 import QRCode from "qrcode";
 import { AuditService } from "../audit/audit.service.js";
-import { ENV } from "../config/config.module.js";
-import type { Env } from "../config/env.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { CryptoService, randomCode, randomToken, sha256 } from "../security/crypto.service.js";
@@ -49,12 +47,11 @@ export class AuthService {
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
-    @Inject(ENV) private readonly env: Env,
   ) {}
 
   private async loadAuthUser(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: userWithRoles });
-    return toAuthUser(user, (await this.settings.security()).mfaForAll);
+    return toAuthUser(user, await this.settings.security());
   }
 
   private async registerFailure(userId: string, reason: string) {
@@ -212,7 +209,8 @@ export class AuthService {
     if (auth.user.mfaEnabled) throw new BadRequestException({ message: "Two-step sign-in is already on.", code: "mfa_enabled" });
     const secret = generateTotpSecret();
     await this.prisma.user.update({ where: { id: auth.user.id }, data: { mfaPendingEnc: this.crypto.encrypt(secret) } });
-    const url = otpauthUrl(secret, auth.user.email, this.env.MFA_ISSUER);
+    const issuer = (await this.settings.getPublic()).businessName.replaceAll(":", "").slice(0, 40);
+    const url = otpauthUrl(secret, auth.user.email, issuer);
     const qrDataUrl = await QRCode.toDataURL(url, { errorCorrectionLevel: "M", margin: 1, width: 240 });
     return { secret, otpauthUrl: url, qrDataUrl };
   }

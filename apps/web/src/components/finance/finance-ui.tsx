@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { api, type ApiError } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { birrInput, money, parseBirr } from "@/lib/money";
 
 export const METHODS = Object.entries(PAYMENT_METHODS) as [PaymentMethod, string][];
@@ -55,8 +56,8 @@ export function PaymentEditor({ rows, onChange, total, label = "Paid with" }: { 
         </p>
       </div>
       {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[140px_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
-          <Select aria-label="Method" value={r.method} onChange={(e) => set(i, { method: e.target.value as PaymentMethod })}>
+        <div key={i} className={cn("grid grid-cols-[150px_minmax(0,1fr)_auto] items-center gap-2", i > 0 && "border-t border-separator-subtle pt-2")}>
+          <Select aria-label="Method" value={r.method} onChange={(e) => set(i, { method: e.target.value as PaymentMethod, ...(e.target.value === "cash" ? { reference: "" } : {}) })}>
             {METHODS.map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -64,10 +65,12 @@ export function PaymentEditor({ rows, onChange, total, label = "Paid with" }: { 
             ))}
           </Select>
           <MoneyInput aria-label="Amount" value={r.amount} onChange={(v) => set(i, { amount: v })} />
-          <Input aria-label="Reference" value={r.reference} onChange={(e) => set(i, { reference: e.target.value })} placeholder={r.method === "cash" ? "No reference needed" : "Transaction reference"} disabled={r.method === "cash"} />
           <IconButton label="Remove payment" onClick={() => onChange(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}>
             <X />
           </IconButton>
+          {r.method !== "cash" && (
+            <Input aria-label="Reference" value={r.reference} onChange={(e) => set(i, { reference: e.target.value })} placeholder="Reference (optional)" autoComplete="off" maxLength={60} className="col-span-2" />
+          )}
         </div>
       ))}
       {rows.length < 5 && (

@@ -189,8 +189,8 @@ export type ProductSummary = {
   trackStock: boolean;
   reorderLevel: number;
   onHand: number;
-  avgCost: number;
-  stockValue: number;
+  avgCost: number | null;
+  stockValue: number | null;
   stockStatus: StockStatus;
   archived: boolean;
   updatedAt: string;

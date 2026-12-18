@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, businessToday, EXPENSE_CATEGORIES, PAYMENT_METHODS, type ExpenseCategory, type ExpenseEntry, type ExpenseInput, type PaymentMethod } from "@gym/shared";
 import { Plus, Receipt, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { METHODS } from "@/components/finance/finance-ui";
+import { METHODS, useMyDrawer } from "@/components/finance/finance-ui";
 import { Badge, Button, EmptyState, IconButton, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -20,6 +20,8 @@ import { useCan } from "@/lib/session";
 const CATEGORIES = Object.entries(EXPENSE_CATEGORIES) as [ExpenseCategory, string][];
 
 function ExpenseDialog({ onClose }: { onClose: () => void }) {
+  const can = useCan();
+  const hasDrawer = !!useMyDrawer(can("cash.operate")).data?.drawer;
   const client = useQueryClient();
   const [form, setForm] = useState({ date: businessToday(), category: "supplies" as ExpenseCategory, description: "", amount: "", method: "cash" as PaymentMethod, reference: "", payee: "", fromDrawer: false });
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ function ExpenseDialog({ onClose }: { onClose: () => void }) {
       method: form.method,
       reference: form.reference.trim() || null,
       payee: form.payee.trim() || null,
-      fromDrawer: form.method === "cash" && form.fromDrawer,
+      fromDrawer: hasDrawer && form.method === "cash" && form.fromDrawer,
     });
   };
 
@@ -101,7 +103,7 @@ function ExpenseDialog({ onClose }: { onClose: () => void }) {
           </Field>
           <Field label="Reference">{(p) => <Input {...p} value={form.reference} onChange={(e) => set("reference", e.target.value)} disabled={form.method === "cash"} />}</Field>
         </div>
-        {form.method === "cash" && form.date === businessToday() && (
+        {hasDrawer && form.method === "cash" && form.date === businessToday() && (
           <div className="-mx-3">
             <Checkbox label="Paid from my cash drawer" description="Takes the cash out of your open drawer." checked={form.fromDrawer} onChange={(v) => set("fromDrawer", v)} />
           </div>
@@ -207,7 +209,11 @@ export function ExpensesView() {
       {adding && <ExpenseDialog onClose={() => setAdding(false)} />}
       <ConfirmDialog
         open={reversing !== null}
-        onClose={() => setReversing(null)}
+        onClose={() => {
+          setReversing(null);
+          setReason("");
+          reverse.reset();
+        }}
         onConfirm={() => {
           if (reversing && reason.trim().length >= 5) reverse.mutate(reversing);
         }}
@@ -216,6 +222,7 @@ export function ExpensesView() {
         confirmLabel="Reverse"
         tone="danger"
         loading={reverse.isPending}
+        disabled={reason.trim().length < 5}
         error={reverse.error ? (reverse.error as ApiError).message : null}
       >
         <Field label="Reason" hint="At least 5 characters">

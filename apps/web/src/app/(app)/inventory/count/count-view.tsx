@@ -28,7 +28,7 @@ export function CountView() {
   const differences = entered
     .map((p) => ({ product: p, diff: Number(counts[p.id]) - p.onHand }))
     .filter((d) => d.diff !== 0);
-  const valueImpact = differences.reduce((sum, d) => sum + d.diff * d.product.avgCost, 0);
+  const valueImpact = differences.reduce((sum, d) => sum + d.diff * (d.product.avgCost ?? 0), 0);
 
   const save = useMutation({
     mutationFn: (body: unknown) => api<{ adjusted: number; unchanged: number; valueChange: number }>("/inventory/counts", { method: "POST", body }),

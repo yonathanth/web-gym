@@ -2,12 +2,14 @@ import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { hash } from "@node-rs/argon2";
-import type { Me } from "@gym/shared";
+import { DEFAULT_SECURITY_SETTINGS, type Me } from "@gym/shared";
 import request from "supertest";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/bootstrap.js";
 import { parseEnv } from "../src/config/env.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
+import { SETTING_KEYS } from "../src/settings/settings.keys.js";
+import { SettingsService } from "../src/settings/settings.service.js";
 import { currentStep, hotp } from "../src/security/totp.js";
 
 export async function createApp() {
@@ -86,6 +88,21 @@ export async function createUser(
       roles: { create: roles.map((r) => ({ roleId: r.id })) },
     },
   });
+}
+
+export async function setMfaForAdmins(app: INestApplication, mfaForAdmins: boolean) {
+  const prisma = app.get(PrismaService);
+  const key = SETTING_KEYS.security;
+  const value = { ...DEFAULT_SECURITY_SETTINGS, mfaForAdmins };
+  await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  app.get(SettingsService).invalidate();
+}
+
+export async function setCheckIn(app: INestApplication, checkIn: boolean) {
+  const prisma = app.get(PrismaService);
+  const key = SETTING_KEYS.features;
+  await prisma.setting.upsert({ where: { key }, create: { key, value: { checkIn } }, update: { value: { checkIn } } });
+  app.get(SettingsService).invalidate();
 }
 
 export async function ensureRole(prisma: PrismaService, name: string, permissions: string[], isOwner = false) {

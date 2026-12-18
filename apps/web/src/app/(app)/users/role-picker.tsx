@@ -7,7 +7,7 @@ import { useMe } from "@/lib/session";
 
 export function RolePicker({ roles, value, onChange }: { roles: RoleSummary[]; value: string[]; onChange: (ids: string[]) => void }) {
   const me = useMe();
-  const canAssign = (role: RoleSummary) => me.isOwner || (!role.isOwner && role.permissions.every((p) => me.permissions.includes(p)));
+  const canAssign = (role: RoleSummary) => me.isOwner || (!role.isOwner && !role.permissions.includes("users.manage") && role.permissions.every((p) => me.permissions.includes(p)));
 
   return (
     <div className="-mx-3 flex flex-col">

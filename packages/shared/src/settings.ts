@@ -48,6 +48,9 @@ export type MoneySettings = z.output<typeof moneySettingsSchema>;
 
 export const themeSettingsSchema = z.object({ color: hexColorSchema });
 
+export const featureSettingsSchema = z.object({ checkIn: z.boolean() });
+export type FeatureSettings = z.output<typeof featureSettingsSchema>;
+
 export const SECURITY_LIMITS = {
   passwordMinLength: { min: PASSWORD_MIN_LENGTH, max: 32 },
   sessionIdleMinutes: { min: 5, max: 30 },
@@ -63,6 +66,7 @@ export const securitySettingsSchema = z.object({
   sessionMaxHours: bounded("sessionMaxHours"),
   lockoutThreshold: bounded("lockoutThreshold"),
   mfaForAll: z.boolean(),
+  mfaForAdmins: z.boolean().default(false),
 });
 export type SecuritySettings = z.output<typeof securitySettingsSchema>;
 
@@ -72,11 +76,13 @@ export const DEFAULT_SECURITY_SETTINGS: SecuritySettings = {
   sessionMaxHours: 12,
   lockoutThreshold: 5,
   mfaForAll: false,
+  mfaForAdmins: false,
 };
 
-export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = { name: "Web Gym", legalName: null, tin: null, vatNumber: null, address: null, phone: null, email: null };
+export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = { name: "Elevate", legalName: null, tin: null, vatNumber: null, address: null, phone: null, email: null };
 export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = { footer: "Thank you for training with us.", showTin: true };
 export const DEFAULT_MONEY_SETTINGS: MoneySettings = { defaultVatBp: DEFAULT_VAT_BP, approvalThreshold: DEFAULT_APPROVAL_THRESHOLD };
+export const DEFAULT_FEATURE_SETTINGS: FeatureSettings = { checkIn: false };
 
 export type AllSettings = {
   business: BusinessSettings;
@@ -84,6 +90,7 @@ export type AllSettings = {
   money: MoneySettings;
   theme: { color: string };
   security: SecuritySettings;
+  features: FeatureSettings;
 };
 
 export type AppSettings = {
@@ -92,9 +99,11 @@ export type AppSettings = {
   defaultVatBp: number;
   approvalThreshold: number;
   passwordMinLength: number;
+  mfaForAdmins: boolean;
+  features: FeatureSettings;
 };
 
-export const SETTINGS_SECTIONS = ["business", "receipt", "money", "theme", "security"] as const;
+export const SETTINGS_SECTIONS = ["business", "receipt", "money", "theme", "security", "features"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export const DEFAULT_THEME = { color: DEFAULT_THEME_COLOR };

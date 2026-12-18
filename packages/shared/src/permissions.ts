@@ -21,7 +21,8 @@ export const PERMISSION_GROUPS = [
     key: "sales",
     label: "Sales",
     permissions: [
-      { key: "sales.view", label: "View sales", description: "See sales, receipts and payment details." },
+      { key: "sales.view", label: "View own sales", description: "See their own sales from today and reprint those receipts." },
+      { key: "sales.view_all", label: "View all sales", description: "See every sale from any day and any cashier, with payment details." },
       { key: "sales.create", label: "Make sales", description: "Use the point of sale to sell items, memberships and passes." },
       { key: "sales.discount", label: "Give discounts", description: "Apply discounts to sale lines or whole sales." },
       { key: "sales.void", label: "Void sales", description: "Cancel a sale with a reason. Creates a reversing entry.", sensitive: true },

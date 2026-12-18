@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaService } from "../src/prisma/prisma.service.js";
 import { hotp } from "../src/security/totp.js";
-import { Client, createApp, createUser, ensureRole, totpFor } from "./helpers.js";
+import { Client, createApp, createUser, ensureRole, setMfaForAdmins, totpFor } from "./helpers.js";
 
 const OWNER_PASSWORD = "Initial-Owner-Pass-1";
 const NEW_PASSWORD = "Brand-New-Secret-42";
@@ -13,11 +13,15 @@ describe("authentication", () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await createApp());
+    await setMfaForAdmins(app, true);
     await ensureRole(prisma, "Owner", [], true);
     await ensureRole(prisma, "Front desk", ["sales.create", "sales.view"]);
   });
 
-  afterAll(() => app.close());
+  afterAll(async () => {
+    await setMfaForAdmins(app, false);
+    await app.close();
+  });
 
   it("rejects state-changing requests without a CSRF token", async () => {
     const client = new Client(app);

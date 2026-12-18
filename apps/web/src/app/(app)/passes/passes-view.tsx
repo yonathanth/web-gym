@@ -11,6 +11,7 @@ import { Field, Input, Select, Textarea, Toggle } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useToast } from "@/components/ui/toast";
 import { api, type ApiError } from "@/lib/api";
+import { useCheckInEnabled } from "@/lib/app-settings";
 import { useDefaultVatBp } from "@/lib/app-settings";
 import { birrInput, money, parseBirr } from "@/lib/money";
 import { useCan } from "@/lib/session";
@@ -113,6 +114,7 @@ export function PassesView() {
   const can = useCan();
   const client = useQueryClient();
   const [archived, setArchived] = useState(false);
+  const checkIn = useCheckInEnabled();
   const [editing, setEditing] = useState<PassProductSummary | "new" | null>(null);
   const types = useQuery({ queryKey: ["catalog", "passes", { archived }], queryFn: () => api<PassProductSummary[]>(`/catalog/pass-types?archived=${archived}`) });
   const today = useQuery({ queryKey: ["day-passes", "today"], queryFn: () => api<DayPassSummary[]>("/day-passes"), enabled: can(["checkin.operate", "members.view", "sales.view"], "any") });
@@ -127,7 +129,7 @@ export function PassesView() {
     <>
       <PageHeader
         title="Day passes"
-        subtitle="Single-visit access for walk-ins. Each pass sold gets a code to scan at the door."
+        subtitle={checkIn ? "Single-visit access for walk-ins. Each pass sold gets a code to scan at the door." : "Single-visit access for walk-ins."}
         actions={
           manage && (
             <Button variant="brand" onClick={() => setEditing("new")}>

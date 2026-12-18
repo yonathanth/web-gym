@@ -66,6 +66,9 @@ export class UsersService {
     if (targetAuth.isOwner && !actor.isOwner) {
       throw new ForbiddenException({ message: "Only an owner can manage another owner.", code: "owner_only" });
     }
+    if (!actor.isOwner && targetAuth.permissionSet.has("users.manage")) {
+      throw new ForbiddenException({ message: "Only an owner can manage accounts that can manage users themselves.", code: "owner_only" });
+    }
     assertCanGrant(actor, targetAuth.permissions, "manage a user who has");
   }
 
@@ -73,7 +76,9 @@ export class UsersService {
     const roles = await this.prisma.role.findMany({ where: { id: { in: roleIds } }, include: { permissions: { select: { permission: true } } } });
     if (roles.length !== new Set(roleIds).size) throw new BadRequestException({ message: "One of the selected roles no longer exists.", code: "unknown_role" });
     if (roles.some((r) => r.isOwner) && !actor.isOwner) throw new ForbiddenException({ message: "Only an owner can give someone the Owner role.", code: "owner_only" });
-    assertCanGrant(actor, roles.flatMap((r) => r.permissions.map((p) => p.permission)), "assign roles with");
+    const granted = roles.flatMap((r) => r.permissions.map((p) => p.permission));
+    if (!actor.isOwner && granted.includes("users.manage")) throw new ForbiddenException({ message: "Only an owner can give someone a role that manages users.", code: "owner_only" });
+    assertCanGrant(actor, granted, "assign roles with");
     return roles;
   }
 
@@ -138,6 +143,7 @@ export class UsersService {
     const before = toSummary(target);
     const wasOwner = before.roles.some((r) => r.isOwner);
 
+    if (input.status && input.status !== before.status && !actor.isOwner) throw new ForbiddenException({ message: "Only an owner can disable or re-enable accounts.", code: "owner_only" });
     if (input.status === "disabled" && id === actor.id) throw new BadRequestException({ message: "You can't disable your own account.", code: "self" });
     if (input.roleIds) {
       const roles = await this.rolesFor(actor, input.roleIds);

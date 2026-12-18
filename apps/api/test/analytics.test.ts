@@ -5,7 +5,7 @@ import { addDays, businessToday, type CheckInReport, type DailyReport, type Dash
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaService } from "../src/prisma/prisma.service.js";
-import { Client, createApp, createUser, ensureRole } from "./helpers.js";
+import { Client, createApp, createUser, ensureRole, setCheckIn } from "./helpers.js";
 
 const PASSWORD = "Strong-Report-Pass-63";
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -47,6 +47,7 @@ describe("analytics and reports", () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await createApp());
+    await setCheckIn(app, true);
     await ensureRole(prisma, "Analyst", ["dashboard.view", "analytics.view", "reports.export", "finance.view", "members.view", "inventory.view", "catalog.manage", "catalog.view", "members.manage"]);
     await ensureRole(prisma, "Desk only", ["dashboard.view", "sales.create"]);
     analystId = (await createUser(prisma, { email: "analyst@example.com", fullName: "Selam Bekele", password: PASSWORD, roleNames: ["Analyst"] })).id;

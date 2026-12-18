@@ -74,10 +74,10 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
           {s.payments.map((p, i) => (
             <Row key={i} label={`${PAYMENT_METHODS[p.method]}${p.reference ? ` ${p.reference}` : ""}`} value={plainMoney(p.amount)} />
           ))}
-          {s.cashTendered !== null && <Row label="Cash received" value={plainMoney(s.cashTendered)} />}
+          {s.cashTendered !== null && s.change !== null && s.change > 0 && <Row label="Cash received" value={plainMoney(s.cashTendered)} />}
           {s.change !== null && s.change > 0 && <Row label="Change" value={plainMoney(s.change)} />}
         </div>
-        {passes.length > 0 && (
+        {passes.length > 0 && settings?.features.checkIn && (
           <div className="border-t border-dashed border-black py-2 text-center">
             <p className="font-bold">Day pass codes</p>
             {passes.map((p) => (

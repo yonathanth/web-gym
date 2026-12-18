@@ -38,6 +38,7 @@ function Summary() {
 
 export function ProductsView() {
   const can = useCan();
+  const costs = can("inventory.view");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StockFilter>("");
   const [categoryId, setCategoryId] = useState("");
@@ -127,8 +128,8 @@ export function ProductsView() {
               <Th>Category</Th>
               <Th className="text-right">Price</Th>
               <Th className="text-right">On hand</Th>
-              <Th className="text-right">Avg cost</Th>
-              <Th className="text-right">Value</Th>
+              {costs && <Th className="text-right">Avg cost</Th>}
+              {costs && <Th className="text-right">Value</Th>}
               <Th>Status</Th>
               <Th className="w-8" />
             </tr>
@@ -153,8 +154,8 @@ export function ProductsView() {
                     "—"
                   )}
                 </Td>
-                <Td className="tabular text-right text-hint">{p.trackStock ? money(p.avgCost) : "—"}</Td>
-                <Td className="tabular text-right">{p.trackStock ? money(p.stockValue) : "—"}</Td>
+                {costs && <Td className="tabular text-right text-hint">{p.trackStock ? money(p.avgCost ?? 0) : "—"}</Td>}
+                {costs && <Td className="tabular text-right">{p.trackStock ? money(p.stockValue ?? 0) : "—"}</Td>}
                 <Td>{p.archived ? <StockBadge status="untracked" /> : <StockBadge status={p.stockStatus} />}</Td>
                 <Td>
                   <ChevronRight className="size-4 text-hint-light" />

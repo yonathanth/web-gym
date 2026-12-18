@@ -141,7 +141,7 @@ export type Dashboard = {
     last14: { date: string; net: number }[];
     byMethodToday: Record<PaymentMethod, number>;
   } | null;
-  members: { activeMemberships: number; checkInsToday: number; deniedToday: number; expiringWeek: number; pendingPayment: number } | null;
+  members: { activeMemberships: number; checkInsToday: number; deniedToday: number; expiringWeek: number; pendingPayment: number; expiringSoon: ExpiringMembership[] } | null;
   stock: { lowCount: number; items: LowStockItem[] } | null;
   cash: { openDrawers: number; unclosedPastDays: number } | null;
   system: { lastBackupAt: string | null; lastUsbCopyAt: string | null; warnings: string[] } | null;

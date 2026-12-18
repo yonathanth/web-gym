@@ -100,7 +100,7 @@ export function AdjustDialog({ product, open, onClose }: { product: ProductSumma
           </Field>
         </div>
         {direction === "in" && (
-          <Field label="Unit cost" hint={`Current average ${money(product.avgCost)}`}>
+          <Field label="Unit cost" hint={`Current average ${money(product.avgCost ?? 0)}`}>
             {(p) => <MoneyInput {...p} value={unitCost} onChange={setUnitCost} />}
           </Field>
         )}

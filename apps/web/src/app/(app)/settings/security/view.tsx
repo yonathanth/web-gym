@@ -26,6 +26,7 @@ export function SecuritySettingsView() {
 function SecurityForm({ initial }: { initial: SecuritySettings }) {
   const [form, setForm] = useState(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(initial[f.key])])) as Record<NumberKey, string>);
   const [mfaForAll, setMfaForAll] = useState(initial.mfaForAll);
+  const [mfaForAdmins, setMfaForAdmins] = useState(initial.mfaForAdmins);
   const save = useSaveSettings("security");
   const problem = (k: NumberKey) => {
     const n = Number(form[k]);
@@ -43,7 +44,7 @@ function SecurityForm({ initial }: { initial: SecuritySettings }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (invalid) return;
-            save.mutate({ ...Object.fromEntries(FIELDS.map((f) => [f.key, Number(form[f.key])])), mfaForAll });
+            save.mutate({ ...Object.fromEntries(FIELDS.map((f) => [f.key, Number(form[f.key])])), mfaForAll, mfaForAdmins });
           }}
         >
           {save.error && <Alert tone="danger">{(save.error as ApiError).message}</Alert>}
@@ -59,7 +60,13 @@ function SecurityForm({ initial }: { initial: SecuritySettings }) {
               </Field>
             ))}
           </div>
-          <div className="border-t border-separator pt-5">
+          <div className="flex flex-col gap-4 border-t border-separator pt-5">
+            <Toggle
+              checked={mfaForAdmins}
+              onChange={setMfaForAdmins}
+              label="Require two-step sign-in for admins"
+              description="Anyone who can manage users, roles or settings, or see the audit log, must use an authenticator app. Recommended for the security audit."
+            />
             <Toggle
               checked={mfaForAll}
               onChange={setMfaForAll}
@@ -67,6 +74,7 @@ function SecurityForm({ initial }: { initial: SecuritySettings }) {
               description="Staff without it will be asked to set it up before they can do anything else."
             />
           </div>
+          {mfaForAdmins && !initial.mfaForAdmins && !mfaForAll && <Alert tone="warning">Admins without two-step sign-in will be stopped at their next page load until they set it up.</Alert>}
           {mfaForAll && !initial.mfaForAll && <Alert tone="warning">Everyone without two-step sign-in will be stopped at their next page load until they set it up. Make sure they have a phone with an authenticator app.</Alert>}
           <div>
             <Button type="submit" loading={save.isPending} disabled={invalid}>

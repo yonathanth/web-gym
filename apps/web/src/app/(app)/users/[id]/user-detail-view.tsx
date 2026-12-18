@@ -147,7 +147,8 @@ export function UserDetailView({ id }: { id: string }) {
   const self = u.id === me.id;
   const canManage = can("users.manage");
   const targetIsOwner = u.roles.some((r) => r.isOwner);
-  const manageable = canManage && (me.isOwner || !targetIsOwner);
+  const targetIsAdmin = u.roles.some((r) => roles.data?.find((x) => x.id === r.id)?.permissions.includes("users.manage"));
+  const manageable = canManage && (me.isOwner || (!targetIsOwner && !targetIsAdmin));
 
   return (
     <>
@@ -199,7 +200,7 @@ export function UserDetailView({ id }: { id: string }) {
                     <LogOut /> Sign out everywhere
                   </Button>
                 )}
-                {u.status === "active" ? (
+                {!me.isOwner ? null : u.status === "active" ? (
                   <Button variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setAction("disable")}>
                     <UserX /> Disable user
                   </Button>
@@ -212,7 +213,8 @@ export function UserDetailView({ id }: { id: string }) {
             </Card>
           )}
           {self && <Alert tone="info">This is you. Manage your password, two-step sign-in and sessions from Account &amp; security.</Alert>}
-          {canManage && !manageable && <Alert tone="info">Only an owner can manage another owner.</Alert>}
+          {canManage && !manageable && !self && <Alert tone="info">{targetIsOwner ? "Only an owner can manage another owner." : "Only an owner can manage accounts that can manage users themselves."}</Alert>}
+          {manageable && !self && !me.isOwner && <p className="text-sm text-hint">Only an owner can disable or re-enable accounts.</p>}
         </div>
       </div>
 

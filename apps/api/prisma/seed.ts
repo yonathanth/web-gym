@@ -10,7 +10,7 @@ if (!process.env.DATABASE_URL && existsSync("../../.env")) process.loadEnvFile("
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 const settings: Record<string, unknown> = {
-  [SETTING_KEYS.businessName]: "Web Gym",
+  [SETTING_KEYS.businessName]: "Elevate",
   [SETTING_KEYS.themeColor]: DEFAULT_THEME_COLOR,
   [SETTING_KEYS.approvalThreshold]: DEFAULT_APPROVAL_THRESHOLD,
 };
@@ -21,22 +21,22 @@ const roles: { name: string; description: string; isOwner?: boolean; permissions
     name: "Manager",
     description: "Runs daily operations, approves voids and refunds, closes the day.",
     permissions: [
-      "dashboard.view", "sales.view", "sales.create", "sales.discount", "sales.void", "sales.refund", "sales.approve",
+      "dashboard.view", "sales.view", "sales.view_all", "sales.create", "sales.discount", "sales.void", "sales.refund", "sales.approve",
       "cash.operate", "cash.view", "cash.manage", "members.view", "members.manage", "checkin.operate",
       "catalog.view", "catalog.manage", "inventory.view", "inventory.receive", "inventory.adjust",
       "finance.view", "expenses.manage", "finance.close", "fiscal.manage", "analytics.view", "reports.export",
-      "users.view", "roles.view",
+      "users.view", "users.manage", "roles.view",
     ],
   },
   {
     name: "Front desk",
     description: "Sells at the counter, checks people in, registers members.",
-    permissions: ["dashboard.view", "sales.view", "sales.create", "cash.operate", "members.view", "members.manage", "checkin.operate", "catalog.view", "inventory.view"],
+    permissions: ["dashboard.view", "sales.view", "sales.create", "cash.operate", "members.view", "members.manage", "checkin.operate", "catalog.view"],
   },
   {
     name: "Accountant",
     description: "Reviews sales, cash and expenses, exports reports.",
-    permissions: ["dashboard.view", "sales.view", "cash.view", "finance.view", "expenses.manage", "fiscal.manage", "analytics.view", "reports.export", "inventory.view"],
+    permissions: ["dashboard.view", "sales.view", "sales.view_all", "cash.view", "finance.view", "expenses.manage", "fiscal.manage", "analytics.view", "reports.export", "inventory.view"],
   },
 ];
 

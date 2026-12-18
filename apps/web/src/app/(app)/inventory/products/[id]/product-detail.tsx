@@ -52,7 +52,7 @@ export function ProductDetail({ id }: { id: string }) {
   }
   const p = product.data;
   const netPrice = p.priceIncludesTax ? Math.round((p.sellPrice * 10_000) / (10_000 + p.taxRateBp)) : p.sellPrice;
-  const margin = netPrice - p.avgCost;
+  const margin = netPrice - (p.avgCost ?? 0);
 
   return (
     <>
@@ -95,8 +95,8 @@ export function ProductDetail({ id }: { id: string }) {
               <CardHeader title="Stock" />
               <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
                 <Figure label="On hand" value={`${p.onHand} ${p.unit}`} hint={`Reorder at ${p.reorderLevel}`} />
-                <Figure label="Average cost" value={money(p.avgCost)} />
-                <Figure label="Stock value" value={money(p.stockValue)} />
+                <Figure label="Average cost" value={money(p.avgCost ?? 0)} />
+                <Figure label="Stock value" value={money(p.stockValue ?? 0)} />
                 <Figure
                   label="Margin per unit"
                   value={p.avgCost ? money(margin) : "—"}

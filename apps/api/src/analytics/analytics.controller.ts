@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Res, StreamableFile } from "@nestjs/common";
+import { Controller, Get, Param, Query, Res, StreamableFile, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   membershipReportQuerySchema,
@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { AuthContext } from "../auth/auth.types.js";
 import { CurrentAuth, RequirePermission } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
+import { CheckInEnabledGuard } from "../settings/check-in.guard.js";
 import { AnalyticsService } from "./analytics.service.js";
 import { ExportsService } from "./exports.service.js";
 
@@ -82,6 +83,7 @@ export class AnalyticsController {
 
   @RequirePermission("analytics.view")
   @Get("check-ins")
+  @UseGuards(CheckInEnabledGuard)
   checkIns(@Query(new ZodPipe(reportRangeSchema)) q: z.output<typeof reportRangeSchema>): Promise<CheckInReport> {
     return this.analytics.checkIns(q.from, q.to);
   }

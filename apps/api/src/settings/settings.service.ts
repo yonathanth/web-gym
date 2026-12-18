@@ -2,10 +2,12 @@ import { Injectable } from "@nestjs/common";
 import {
   businessSettingsSchema,
   DEFAULT_BUSINESS_SETTINGS,
+  DEFAULT_FEATURE_SETTINGS,
   DEFAULT_MONEY_SETTINGS,
   DEFAULT_RECEIPT_SETTINGS,
   DEFAULT_SECURITY_SETTINGS,
   DEFAULT_THEME_COLOR,
+  featureSettingsSchema,
   hexColorSchema,
   moneySettingsSchema,
   receiptSettingsSchema,
@@ -57,6 +59,7 @@ export class SettingsService {
       ),
       theme: { color: read(hexColorSchema, v(SETTING_KEYS.themeColor), DEFAULT_THEME_COLOR) },
       security: read(securitySettingsSchema, v(SETTING_KEYS.security), DEFAULT_SECURITY_SETTINGS),
+      features: read(featureSettingsSchema, v(SETTING_KEYS.features), DEFAULT_FEATURE_SETTINGS),
     };
     this.cache = { at: Date.now(), value };
     return value;
@@ -73,7 +76,7 @@ export class SettingsService {
 
   async app(): Promise<AppSettings> {
     const s = await this.all();
-    return { business: s.business, receipt: s.receipt, defaultVatBp: s.money.defaultVatBp, approvalThreshold: s.money.approvalThreshold, passwordMinLength: s.security.passwordMinLength };
+    return { business: s.business, receipt: s.receipt, defaultVatBp: s.money.defaultVatBp, approvalThreshold: s.money.approvalThreshold, passwordMinLength: s.security.passwordMinLength, mfaForAdmins: s.security.mfaForAdmins, features: s.features };
   }
 
   async approvalThreshold(): Promise<number> {
@@ -82,6 +85,10 @@ export class SettingsService {
 
   async defaultVatBp(): Promise<number> {
     return (await this.all()).money.defaultVatBp;
+  }
+
+  async checkInEnabled(): Promise<boolean> {
+    return (await this.all()).features.checkIn;
   }
 
   async security(): Promise<SecuritySettings> {
@@ -101,6 +108,8 @@ export class SettingsService {
       writes.push([SETTING_KEYS.themeColor, (value as AllSettings["theme"]).color]);
     } else if (section === "receipt") {
       writes.push([SETTING_KEYS.receipt, value]);
+    } else if (section === "features") {
+      writes.push([SETTING_KEYS.features, value]);
     } else {
       writes.push([SETTING_KEYS.security, value]);
     }

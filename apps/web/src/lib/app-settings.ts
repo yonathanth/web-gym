@@ -14,6 +14,10 @@ export function usePasswordMinLength() {
   return useAppSettings().data?.passwordMinLength ?? PASSWORD_MIN_LENGTH;
 }
 
+export function useCheckInEnabled() {
+  return useAppSettings().data?.features.checkIn ?? false;
+}
+
 export function useDefaultVatBp() {
   return useAppSettings().data?.defaultVatBp ?? DEFAULT_MONEY_SETTINGS.defaultVatBp;
 }

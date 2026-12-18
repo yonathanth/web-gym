@@ -2,14 +2,16 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { PAYMENT_METHODS, type Dashboard, type PaymentMethod } from "@gym/shared";
-import { AlertTriangle, ArrowRight, CalendarClock, ScanLine, Wallet } from "lucide-react";
+import { AlertTriangle, CalendarClock, Phone, ScanLine, Wallet } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BarChart, HBarList } from "@/components/charts/bar-chart";
-import { Alert, Card, CardHeader, EmptyState, Skeleton, StatCard } from "@/components/ui";
+import { Alert, Badge, Card, CardHeader, EmptyState, Skeleton, StatCard } from "@/components/ui";
 import { api, type ApiError } from "@/lib/api";
+import { useCheckInEnabled } from "@/lib/app-settings";
 import { compactBirr, money } from "@/lib/money";
 import { useCan } from "@/lib/session";
+import { DeskSection, MoreLink } from "./dashboard-desk";
 
 const SHORT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -20,16 +22,9 @@ function change(now: number, before: number) {
   return `${pct >= 0 ? "+" : ""}${pct.toFixed(0)}%`;
 }
 
-function MoreLink({ href, children }: { href: string; children: string }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-1 text-sm font-medium text-brand-ink hover:underline">
-      {children} <ArrowRight className="size-3.5" />
-    </Link>
-  );
-}
-
 export function DashboardView() {
   const can = useCan();
+  const checkIn = useCheckInEnabled();
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/analytics/dashboard"), refetchInterval: 60_000 });
 
   if (dash.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
@@ -37,7 +32,7 @@ export function DashboardView() {
   const { money: m, members, stock, cash, system } = dash.data;
   const analytics = can("analytics.view");
 
-  if (!m && !members && !stock && !cash && !system) {
+  if (!m && !members && !stock && !cash && !system && !can("sales.create")) {
     return <EmptyState title="Nothing to show yet" body="Your role doesn't include any dashboard figures. Use the menu to get to your work." />;
   }
 
@@ -104,16 +99,54 @@ export function DashboardView() {
         </>
       )}
 
+      <DeskSection />
+
       {(members || stock || cash) && (
         <div className="grid gap-6 xl:grid-cols-3">
           {members && (
-            <Card className="xl:col-span-2">
+            <Card className={stock || cash ? "xl:col-span-2" : "xl:col-span-3"}>
               <CardHeader title="Members" aside={analytics ? <MoreLink href="/analytics/memberships">Membership report</MoreLink> : undefined} />
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div className={checkIn ? "grid grid-cols-2 gap-4 sm:grid-cols-4" : "grid grid-cols-2 gap-4 sm:grid-cols-3"}>
                 <Figure label="Active memberships" value={members.activeMemberships} />
-                <Figure label="Check-ins today" value={members.checkInsToday} hint={members.deniedToday ? `${members.deniedToday} turned away` : undefined} icon={<ScanLine />} />
+                {checkIn && <Figure label="Check-ins today" value={members.checkInsToday} hint={members.deniedToday ? `${members.deniedToday} turned away` : undefined} icon={<ScanLine />} />}
                 <Figure label="Expiring in 7 days" value={members.expiringWeek} hint="Not renewed yet" icon={<CalendarClock />} tone={members.expiringWeek ? "warning" : undefined} />
                 <Figure label="Waiting for payment" value={members.pendingPayment} />
+              </div>
+              <div className="mt-5 border-t border-separator pt-4">
+                <p className="mb-3 text-[15px] font-semibold">Renewals due this week</p>
+                {!members.expiringSoon.length ? (
+                  <p className="text-sm text-hint">No memberships end in the next 7 days.</p>
+                ) : (
+                  <ul className="grid gap-x-8 gap-y-3 text-sm md:grid-cols-2">
+                    {members.expiringSoon.map((e) => (
+                      <li key={e.id} className="flex items-start justify-between gap-3">
+                        <span className="min-w-0">
+                          <Link href={`/members/${e.owner.id}`} className="block truncate font-medium hover:underline">
+                            {e.owner.fullName}
+                          </Link>
+                          <span className="flex items-center gap-1.5 truncate text-[13px] text-hint">
+                            {e.planName}
+                            {e.owner.phone && (
+                              <>
+                                {" · "}
+                                <a href={`tel:${e.owner.phone}`} className="inline-flex items-center gap-1 hover:text-text">
+                                  <Phone className="size-3" />
+                                  {e.owner.phone}
+                                </a>
+                              </>
+                            )}
+                          </span>
+                        </span>
+                        <Badge tone={e.daysLeft <= 1 ? "danger" : "warning"}>{e.daysLeft === 0 ? "Ends today" : e.daysLeft === 1 ? "Ends tomorrow" : `${e.daysLeft} days left`}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {members.expiringWeek > members.expiringSoon.length && analytics && (
+                  <div className="mt-3">
+                    <MoreLink href="/analytics/memberships">{`All ${members.expiringWeek}`}</MoreLink>
+                  </div>
+                )}
               </div>
             </Card>
           )}

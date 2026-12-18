@@ -10,7 +10,7 @@ const COMMON = new Set([
   "baseball", "superman", "trustno1", "sunshine", "princess", "starwars", "whatever", "freedom", "master",
   "abc123456789", "abcdefghijkl", "aaaaaaaaaaaa", "000000000000", "111111111111", "123123123123",
   "ethiopia", "ethiopia123", "ethiopia1234", "addisababa", "addis123", "habesha", "selam", "selam123",
-  "gym", "gym123", "gympassword", "fitness", "fitness123", "workout", "bodybuilding", "webgym", "webgym123",
+  "gym", "gym123", "gympassword", "fitness", "fitness123", "workout", "bodybuilding", "webgym", "webgym123", "elevate", "elevate123",
 ]);
 
 export type PasswordContext = { email?: string; fullName?: string };

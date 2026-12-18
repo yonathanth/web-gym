@@ -74,7 +74,6 @@ test.describe.serial("a day at the gym", () => {
       ["/inventory", "Inventory"],
       ["/finance", "Business days"],
       ["/analytics", "Analytics"],
-      ["/analytics/check-ins", "Check-ins"],
       ["/settings", "Settings"],
       ["/audit", "Audit log"],
       ["/users", "Users"],
@@ -83,6 +82,9 @@ test.describe.serial("a day at the gym", () => {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: heading, exact: true }).first(), path).toBeVisible();
     }
+    await page.goto("/analytics/check-ins");
+    await expect(page.getByText("Check-in is turned off")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Check-in", exact: true })).toHaveCount(0);
   });
 
   test("sells, refunds and closes the day", async () => {

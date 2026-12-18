@@ -17,7 +17,9 @@ export const userWithRoles = {
 
 type UserWithRoles = Prisma.UserGetPayload<{ include: typeof userWithRoles }>;
 
-export function toAuthUser(user: UserWithRoles, mfaForAll = false): AuthUser {
+export type MfaPolicy = { mfaForAll: boolean; mfaForAdmins: boolean };
+
+export function toAuthUser(user: UserWithRoles, policy: MfaPolicy = { mfaForAll: false, mfaForAdmins: false }): AuthUser {
   const roles = user.roles.map(({ role }) => ({ id: role.id, name: role.name, isOwner: role.isOwner }));
   const isOwner = roles.some((r) => r.isOwner);
   const permissions: Permission[] = isOwner
@@ -33,7 +35,7 @@ export function toAuthUser(user: UserWithRoles, mfaForAll = false): AuthUser {
     isOwner,
     permissions,
     permissionSet: new Set(permissions),
-    mfaRequired: mfaForAll || requiresMfa(permissions),
+    mfaRequired: policy.mfaForAll || (policy.mfaForAdmins && requiresMfa(permissions)),
   };
 }
 
@@ -101,7 +103,7 @@ export class SessionService {
     if (now - session.lastSeenAt.getTime() > SECURITY_POLICY.lastSeenWriteIntervalMs) {
       await this.prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: new Date(now) } });
     }
-    return { sessionId: session.id, user: toAuthUser(session.user, (await this.settings.security()).mfaForAll) };
+    return { sessionId: session.id, user: toAuthUser(session.user, await this.settings.security()) };
   }
 
   async refresh(refreshToken: string): Promise<RefreshResult> {

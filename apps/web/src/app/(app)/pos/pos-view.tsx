@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AREAS, type DrawerSummary, type MemberSummary, type PendingMembership, type PosCatalog } from "@gym/shared";
 import { Dumbbell, Lock, Minus, Package, Plus, ScanLine, ShoppingCart, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { MemberPicker } from "../members/member-ui";
 import { CloseDrawerDialog, OpenDrawerDialog, useMyDrawer } from "@/components/finance/finance-ui";
@@ -44,7 +45,8 @@ export function PosView() {
   const can = useCan();
   const drawer = useMyDrawer();
   const catalog = useQuery({ queryKey: ["pos", "catalog"], queryFn: () => api<PosCatalog>("/pos/catalog") });
-  const [tab, setTab] = useState<Tab>("products");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (searchParams.get("tab") === "memberships" ? "memberships" : "products"));
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState<MemberSummary | null>(null);

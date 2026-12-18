@@ -80,7 +80,7 @@ Use Chrome or Edge. Don't save the gym password in the browser on shared PCs.
 
 ## 6. First sign-in
 
-1. The owner signs in, chooses a new password and sets up two-step sign-in with an authenticator app (Google Authenticator, Microsoft Authenticator or Authy). They save the recovery codes on paper.
+1. The owner signs in and chooses a new password. Then, in **Account & security**, they set up two-step sign-in with an authenticator app (Google Authenticator, Microsoft Authenticator or Authy) and save the recovery codes on paper. Before the security audit, turn on **Require two-step sign-in for admins** in Settings, Security policy.
 2. In **Settings**, fill in business details and TIN, check VAT and the approval limit, and review the security policy.
 3. In **Roles**, adjust what each role can do. In **Users**, create an account for every staff member. Each person gets their own account; never share one.
 4. Set up the catalog: products and stock, membership plans, day pass types.

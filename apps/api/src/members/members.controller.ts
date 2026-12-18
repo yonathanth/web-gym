@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import {
   cancelSchema,
   checkInListQuerySchema,
@@ -23,6 +23,7 @@ import {
 import { z } from "zod";
 import { RequireAnyPermission, RequirePermission } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
+import { CheckInEnabledGuard } from "../settings/check-in.guard.js";
 import { CheckInService } from "./check-in.service.js";
 import { DayPassesService } from "./day-passes.service.js";
 import { MembersService } from "./members.service.js";
@@ -216,6 +217,7 @@ export class MembershipsController {
 }
 
 @Controller("check-ins")
+@UseGuards(CheckInEnabledGuard)
 export class CheckInsController {
   constructor(private readonly checkIns: CheckInService) {}
 

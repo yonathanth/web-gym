@@ -82,7 +82,6 @@ API_HOST=127.0.0.1
 WEB_ORIGIN=https://$GymHost
 LOG_LEVEL=info
 DATA_ENCRYPTION_KEY=$(RandomSecret 32)
-MFA_ISSUER=Web Gym
 BACKUP_MODE=direct
 BACKUP_DIR=$Root\data\backups
 BACKUP_KEEP_DAYS=30

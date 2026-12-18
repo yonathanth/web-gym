@@ -35,10 +35,11 @@ describe("finance math", () => {
     expect(parts.reduce((a, p) => a + p.tax, 0)).toBe(1_501);
   });
 
-  it("requires a reason for discounts and a reference for non-cash payments", () => {
+  it("requires a reason for discounts and leaves the payment reference optional", () => {
     const base = { clientRef: "0191d8c4-7a8b-7c3d-9e0f-123456789abc", lines: [{ kind: "product", productId: "0191d8c4-7a8b-7c3d-9e0f-123456789abd", quantity: 1 }] };
     expect(createSaleSchema.safeParse({ ...base, discount: 100, payments: [] }).success).toBe(false);
-    expect(createSaleSchema.safeParse({ ...base, payments: [{ method: "telebirr", amount: 100 }] }).success).toBe(false);
+    expect(createSaleSchema.safeParse({ ...base, payments: [{ method: "telebirr", amount: 100 }] }).success).toBe(true);
     expect(createSaleSchema.safeParse({ ...base, payments: [{ method: "telebirr", amount: 100, reference: "TB1234" }] }).success).toBe(true);
+    expect(createSaleSchema.safeParse({ ...base, payments: [{ method: "cash", amount: 50 }, { method: "telebirr", amount: 50 }] }).success).toBe(true);
   });
 });

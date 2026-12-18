@@ -13,7 +13,6 @@ const envSchema = z
     WEB_ORIGIN: z.url(),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     DATA_ENCRYPTION_KEY: base64Key,
-    MFA_ISSUER: z.string().trim().min(1).max(40).default("Web Gym"),
     BACKUP_STATUS_FILE: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {

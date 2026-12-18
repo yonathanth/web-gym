@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { MemberSummary } from "@gym/shared";
 import { ChevronRight, FileSpreadsheet, Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { MemberForm } from "./member-form";
 import { MemberStatusBadge } from "./member-ui";
@@ -14,6 +14,7 @@ import { Alert } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api, download, type ApiError } from "@/lib/api";
+import { useCheckInEnabled } from "@/lib/app-settings";
 import { formatDate, timeAgo } from "@/lib/format";
 import { useCan } from "@/lib/session";
 
@@ -30,12 +31,14 @@ export function MembersView() {
   const toast = useToast();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<(typeof FILTERS)[number]["value"]>("");
-  const [adding, setAdding] = useState(false);
+  const searchParams = useSearchParams();
+  const [adding, setAdding] = useState(() => searchParams.get("new") === "1");
   const deferred = useDeferredValue(search.trim());
 
   const params = new URLSearchParams();
   if (deferred) params.set("search", deferred);
   if (status) params.set("status", status);
+  const checkIn = useCheckInEnabled();
   const members = useQuery({
     queryKey: ["members", "list", { search: deferred, status }],
     queryFn: () => api<MemberSummary[]>(`/members?${params.toString()}`),
@@ -86,7 +89,7 @@ export function MembersView() {
               <Th>Phone</Th>
               <Th>Plan</Th>
               <Th>Valid until</Th>
-              <Th>Last visit</Th>
+              {checkIn && <Th>Last visit</Th>}
               <Th>Status</Th>
               <Th className="w-8" />
             </tr>
@@ -103,7 +106,7 @@ export function MembersView() {
                 <Td className="text-hint">{m.phone ?? "—"}</Td>
                 <Td>{m.currentPlan ?? <span className="text-hint">—</span>}</Td>
                 <Td className="tabular">{m.validUntil ? formatDate(m.validUntil) : <span className="text-hint">—</span>}</Td>
-                <Td className="text-hint">{m.lastCheckInAt ? timeAgo(m.lastCheckInAt) : "Never"}</Td>
+                {checkIn && <Td className="text-hint">{m.lastCheckInAt ? timeAgo(m.lastCheckInAt) : "Never"}</Td>}
                 <Td>
                   <MemberStatusBadge status={m.status} />
                 </Td>

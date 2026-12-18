@@ -1,11 +1,12 @@
 "use client";
 
-import { Dumbbell, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { useAppSettings } from "@/lib/app-settings";
+import { useAppSettings, useCheckInEnabled } from "@/lib/app-settings";
 import { cn } from "@/lib/cn";
+import { LogoTile } from "../brand/logo-mark";
 import { IconButton } from "../ui/button";
 import { useMe } from "@/lib/session";
 import { isActive, visibleNav } from "./nav";
@@ -14,9 +15,7 @@ import { UserMenu } from "./user-menu";
 function Brand({ name }: { name: string }) {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-2">
-      <span className="grid size-9 place-items-center rounded-xl bg-brand text-brand-text">
-        <Dumbbell className="size-[18px]" strokeWidth={2.25} />
-      </span>
+      <LogoTile className="size-9" />
       <span className="truncate text-[17px] font-bold tracking-tight">{name}</span>
     </Link>
   );
@@ -25,13 +24,14 @@ function Brand({ name }: { name: string }) {
 function Sidebar({ businessName, onNavigate }: { businessName: string; onNavigate?: () => void }) {
   const pathname = usePathname();
   const me = useMe();
+  const checkIn = useCheckInEnabled();
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-3">
         <Brand name={businessName} />
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-6">
-        {visibleNav(me.permissions).map((group) => (
+        {visibleNav(me.permissions, checkIn).map((group) => (
           <div key={group.label} className="mt-5 first:mt-2">
             <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-hint-light uppercase">{group.label}</p>
             <ul className="flex flex-col gap-0.5">

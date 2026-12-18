@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
-import { businessToday, type SaleDetail } from "@gym/shared";
+import { addDays, businessToday, type SaleDetail } from "@gym/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaService } from "../src/prisma/prisma.service.js";
 import { SETTING_KEYS } from "../src/settings/settings.keys.js";
-import { Client, createApp, createUser, ensureRole } from "./helpers.js";
+import { Client, createApp, createUser, ensureRole, setCheckIn } from "./helpers.js";
 
 const PASSWORD = "Strong-Till-Pass-47";
 const MANAGER_PASSWORD = "Strong-Boss-Pass-58";
@@ -20,12 +20,13 @@ describe("point of sale, drawers and day close", () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await createApp());
+    await setCheckIn(app, true);
     await prisma.setting.upsert({ where: { key: SETTING_KEYS.approvalThreshold }, create: { key: SETTING_KEYS.approvalThreshold, value: 100_000 }, update: { value: 100_000 } });
     await ensureRole(prisma, "Till", [
       "sales.create", "sales.view", "sales.refund", "sales.void", "cash.operate", "catalog.view", "catalog.manage",
       "inventory.view", "inventory.receive", "members.view", "members.manage", "checkin.operate", "expenses.manage", "finance.view",
     ]);
-    await ensureRole(prisma, "Shift lead", ["sales.create", "sales.view", "sales.discount", "sales.approve", "cash.operate", "cash.view", "cash.manage", "finance.view", "finance.close"]);
+    await ensureRole(prisma, "Shift lead", ["sales.create", "sales.view", "sales.view_all", "sales.discount", "sales.approve", "cash.operate", "cash.view", "cash.manage", "finance.view", "finance.close"]);
     await createUser(prisma, { email: "till@example.com", fullName: "Hanna Girma", password: PASSWORD, roleNames: ["Till"] });
     await createUser(prisma, { email: "lead@example.com", fullName: "Dawit Alemu", password: MANAGER_PASSWORD, roleNames: ["Shift lead"] });
     cashier = new Client(app);
@@ -61,7 +62,7 @@ describe("point of sale, drawers and day close", () => {
     expect(mine.body.drawer).toMatchObject({ id: ids.drawer, blind: true, expected: null });
   });
 
-  it("sells products, a membership and day passes in one cart with split payment", async () => {
+  it("sells products, a membership and day passes in one cart, without needing a reference", async () => {
     const body = {
       clientRef: randomUUID(),
       lines: [
@@ -69,16 +70,13 @@ describe("point of sale, drawers and day close", () => {
         { kind: "membership", membershipId: ids.membership },
         { kind: "day_pass", passProductId: ids.pass, quantity: 2, holderName: "Walk-in" },
       ],
-      payments: [
-        { method: "telebirr", amount: 300_000, reference: "TB12345678" },
-        { method: "cash", amount: 54_600 },
-      ],
-      cashTendered: 60_000,
+      payments: [{ method: "telebirr", amount: 354_600 }],
     };
     const res = await cashier.post("/sales", body);
     expect(res.status).toBe(201);
     saleA = res.body;
-    expect(saleA).toMatchObject({ subtotal: 354_600, discount: 0, total: 354_600, tax: 600 + 32_609 + 13_043, change: 5_400, status: "completed" });
+    expect(saleA).toMatchObject({ subtotal: 354_600, discount: 0, total: 354_600, tax: 600 + 32_609 + 13_043, change: null, status: "completed" });
+    expect(saleA.payments).toEqual([{ method: "telebirr", amount: 354_600, reference: null }]);
     expect(saleA.number).toMatch(/^S-\d{6}$/);
     expect(saleA.lines[2]!.passes).toHaveLength(2);
     expect(saleA.customer?.id).toBe(ids.member);
@@ -96,7 +94,7 @@ describe("point of sale, drawers and day close", () => {
     const line = [{ kind: "product", productId: ids.water, quantity: 1 }];
     const short = await sell(cashier, { lines: line, payments: [{ method: "cash", amount: 2_000 }] });
     expect(short.body.code).toBe("payment_mismatch");
-    expect((await sell(cashier, { lines: line, payments: [{ method: "telebirr", amount: 2_300 }] })).status).toBe(400);
+    expect((await sell(cashier, { lines: line, payments: [{ method: "cash", amount: 1_300 }, { method: "telebirr", amount: 500 }] })).body.code).toBe("payment_mismatch");
     const discount = await sell(cashier, { lines: [{ ...line[0], discount: 300 }], discountReason: "Regular", payments: [{ method: "cash", amount: 2_000 }] });
     expect(discount.status).toBe(403);
     expect((await sell(cashier, { lines: [{ kind: "membership", membershipId: ids.membership }], payments: [{ method: "cash", amount: 250_000 }] })).body.code).toBe("not_pending");
@@ -115,6 +113,26 @@ describe("point of sale, drawers and day close", () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ subtotal: 2_300, discount: 300, total: 2_000, tax: 261 });
     expect(await onHand()).toBe(7);
+  });
+
+  it("shows staff without view-all only their own sales from today, and hides costs without inventory access", async () => {
+    const leadSale = await prisma.sale.findFirstOrThrow({ where: { cashier: { email: "lead@example.com" } } });
+    const ownSales = (await cashier.get("/sales?from=2000-01-01")).body.entries as { cashier: { fullName: string }; businessDate: string }[];
+    expect(ownSales.length).toBeGreaterThan(0);
+    expect(ownSales.every((e) => e.cashier.fullName === "Hanna Girma")).toBe(true);
+    expect((await cashier.get(`/sales/${leadSale.id}`)).status).toBe(404);
+    expect((await manager.get(`/sales/${leadSale.id}`)).status).toBe(200);
+    const everyone = (await manager.get("/sales")).body.entries as { cashier: { fullName: string } }[];
+    expect(new Set(everyone.map((e) => e.cashier.fullName)).size).toBeGreaterThan(1);
+
+    await ensureRole(prisma, "Counter only", ["catalog.view", "sales.create", "sales.view"]);
+    await createUser(prisma, { email: "counter@example.com", fullName: "Lidya Assefa", password: PASSWORD, roleNames: ["Counter only"] });
+    const counter = new Client(app);
+    expect((await counter.post("/auth/login", { email: "counter@example.com", password: PASSWORD })).status).toBe(200);
+    const product = (await counter.get(`/catalog/products/${ids.water}`)).body;
+    expect(product).toMatchObject({ avgCost: null, stockValue: null, onHand: 7 });
+    expect(((await counter.get("/catalog/products")).body as { avgCost: number | null }[]).every((p) => p.avgCost === null)).toBe(true);
+    expect((await cashier.get(`/catalog/products/${ids.water}`)).body.avgCost).toBe(1_000);
   });
 
   it("refunds part of a sale and restocks", async () => {
@@ -165,7 +183,7 @@ describe("point of sale, drawers and day close", () => {
     expect((await manager.post(`/drawers/${ids.drawer}/movements`, { type: "pay_out", amount: 10_000_000, reason: "Too much" })).body.code).toBe("insufficient_cash");
 
     const seen = await manager.get(`/drawers/${ids.drawer}`);
-    const expected = 50_000 + 54_600 - 2_300 + 2_300 - 2_300 + 50_000 - 1_000 - 10_000;
+    const expected = 50_000 - 2_300 + 2_300 - 2_300 + 50_000 - 1_000 - 10_000;
     expect(seen.body.expected).toBe(expected);
     expect((await cashier.get(`/drawers/${ids.drawer}`)).body.expected).toBeNull();
 
@@ -177,12 +195,20 @@ describe("point of sale, drawers and day close", () => {
   });
 
   it("reconciles the day to the santim and locks it when closed", async () => {
+    const list = (await manager.get(`/finance/days?from=${addDays(today, -400)}&to=${today}`)).status;
+    expect(list).toBe(400);
+    const listed = (await manager.get(`/finance/days?from=2000-01-01&to=2000-01-31`)).body as { active: boolean }[];
+    expect(listed).toHaveLength(31);
+    expect(listed.every((d) => !d.active)).toBe(true);
+    const recent = (await manager.get("/finance/days")).body as { date: string; active: boolean }[];
+    expect(recent.find((d) => d.date === today)?.active).toBe(true);
+
     const day = await manager.get(`/finance/days/${today}`);
     expect(day.status).toBe(200);
     const s = day.body;
     const paid = Object.values(s.payments as Record<string, number>).reduce((a, b) => a + b, 0);
     expect(paid).toBe(s.netSales);
-    expect(s.payments).toMatchObject({ telebirr: 50_000, card: 2_000 });
+    expect(s.payments).toMatchObject({ telebirr: 104_600, card: 2_000 });
     expect(s.expenses.total).toBe(1_000);
     expect(s.costOfGoods).toBe(2_000);
 

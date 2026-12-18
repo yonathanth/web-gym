@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AREAS, type CheckInEntry, type MemberDetail } from "@gym/shared";
+import { useCheckInEnabled } from "@/lib/app-settings";
 import { Archive, ArchiveRestore, ArrowLeft, CreditCard, Plus, Printer, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -78,8 +79,9 @@ export function MemberDetailView({ id }: { id: string }) {
   const client = useQueryClient();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
+  const checkIn = useCheckInEnabled();
   const member = useQuery({ queryKey: ["members", id], queryFn: () => api<MemberDetail>(`/members/${id}`) });
-  const visits = useQuery({ queryKey: ["check-ins", "member", id], queryFn: () => api<CheckInEntry[]>(`/check-ins?memberId=${id}&limit=20`), enabled: can(["members.view", "checkin.operate"], "any") });
+  const visits = useQuery({ queryKey: ["check-ins", "member", id], queryFn: () => api<CheckInEntry[]>(`/check-ins?memberId=${id}&limit=20`), enabled: checkIn && can(["members.view", "checkin.operate"], "any") });
 
   const archive = useMutation({
     mutationFn: (archived: boolean) => api<MemberDetail>(`/members/${id}/${archived ? "archive" : "restore"}`, { method: "POST" }),
@@ -136,24 +138,26 @@ export function MemberDetailView({ id }: { id: string }) {
             m.memberships.map((ms) => <MembershipCard key={ms.id} membership={ms} currentMemberId={m.id} />)
           )}
 
-          <Card>
-            <CardHeader title="Recent visits" />
-            {!visits.data?.length ? (
-              <p className="text-sm text-hint">No visits recorded.</p>
-            ) : (
-              <ul className="flex flex-col gap-2 text-sm">
-                {visits.data.map((v) => (
-                  <li key={v.id} className="flex items-center justify-between gap-3">
-                    <span className="tabular text-hint">{formatDateTime(v.at)}</span>
-                    <span className="flex items-center gap-2">
-                      <Badge>{AREAS[v.area]}</Badge>
-                      {v.allowed ? <Badge tone="success">Allowed</Badge> : <Badge tone="danger">Turned away</Badge>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {checkIn && (
+            <Card>
+              <CardHeader title="Recent visits" />
+              {!visits.data?.length ? (
+                <p className="text-sm text-hint">No visits recorded.</p>
+              ) : (
+                <ul className="flex flex-col gap-2 text-sm">
+                  {visits.data.map((v) => (
+                    <li key={v.id} className="flex items-center justify-between gap-3">
+                      <span className="tabular text-hint">{formatDateTime(v.at)}</span>
+                      <span className="flex items-center gap-2">
+                        <Badge>{AREAS[v.area]}</Badge>
+                        {v.allowed ? <Badge tone="success">Allowed</Badge> : <Badge tone="danger">Turned away</Badge>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
         </div>
 
         <div className="flex flex-col gap-6">

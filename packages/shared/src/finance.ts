@@ -49,9 +49,7 @@ const reference = z
   .nullable()
   .optional();
 
-export const paymentSchema = z
-  .object({ method: paymentMethodSchema, amount: positiveSantim, reference })
-  .refine((p) => p.method === "cash" || (p.reference?.length ?? 0) >= 4, { message: "Enter the transaction reference (at least 4 characters)", path: ["reference"] });
+export const paymentSchema = z.object({ method: paymentMethodSchema, amount: positiveSantim, reference });
 export type PaymentInput = z.input<typeof paymentSchema>;
 
 const discount = santim.default(0);
@@ -345,7 +343,7 @@ export type DaySummary = {
   costOfGoods: number;
 };
 
-export type DayListEntry = { date: string; closed: boolean; closedAt: string | null; netSales: number; saleCount: number };
+export type DayListEntry = { date: string; closed: boolean; closedAt: string | null; netSales: number; saleCount: number; active: boolean };
 
 const pad = (n: number, width = 6) => String(n).padStart(width, "0");
 export const formatSaleNumber = (n: number) => `S-${pad(n)}`;

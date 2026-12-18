@@ -34,14 +34,14 @@ export class SalesController {
 
   @RequirePermission("sales.view")
   @Get()
-  list(@Query(new ZodPipe(saleListQuerySchema)) query: z.output<typeof saleListQuerySchema>): Promise<SalePage> {
-    return this.sales.list(query);
+  list(@Query(new ZodPipe(saleListQuerySchema)) query: z.output<typeof saleListQuerySchema>, @CurrentAuth() auth: AuthContext): Promise<SalePage> {
+    return this.sales.list(query, auth);
   }
 
   @RequireAnyPermission("sales.view", "sales.create")
   @Get(":id")
-  detail(@Param("id", ParseUUIDPipe) id: string): Promise<SaleDetail> {
-    return this.sales.detail(id);
+  detail(@Param("id", ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext): Promise<SaleDetail> {
+    return this.sales.detail(id, auth);
   }
 
   @RequirePermission("sales.create")

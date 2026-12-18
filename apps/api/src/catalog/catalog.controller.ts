@@ -10,13 +10,18 @@ import {
   type SupplierSummary,
 } from "@gym/shared";
 import { z } from "zod";
-import { RequireAnyPermission, RequirePermission } from "../auth/decorators.js";
+import type { AuthContext } from "../auth/auth.types.js";
+import { CurrentAuth, RequireAnyPermission, RequirePermission } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { CategoriesService } from "./categories.service.js";
 import { ProductsService } from "./products.service.js";
 import { SuppliersService } from "./suppliers.service.js";
 
 const listFlags = z.object({ archived: z.enum(["true", "false"]).default("false").transform((v) => v === "true"), search: z.string().trim().max(100).optional() });
+
+function withoutCost(p: ProductSummary, auth: AuthContext): ProductSummary {
+  return auth.user.permissionSet.has("inventory.view") ? p : { ...p, avgCost: null, stockValue: null };
+}
 
 @Controller("catalog")
 export class CatalogController {
@@ -60,14 +65,14 @@ export class CatalogController {
 
   @RequireAnyPermission("catalog.view", "inventory.view")
   @Get("products")
-  listProducts(@Query(new ZodPipe(productListQuerySchema)) q: z.output<typeof productListQuerySchema>): Promise<ProductSummary[]> {
-    return this.products.list(q);
+  async listProducts(@Query(new ZodPipe(productListQuerySchema)) q: z.output<typeof productListQuerySchema>, @CurrentAuth() auth: AuthContext): Promise<ProductSummary[]> {
+    return (await this.products.list(q)).map((p) => withoutCost(p, auth));
   }
 
   @RequireAnyPermission("catalog.view", "inventory.view")
   @Get("products/:id")
-  getProduct(@Param("id", ParseUUIDPipe) id: string): Promise<ProductSummary> {
-    return this.products.get(id);
+  async getProduct(@Param("id", ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext): Promise<ProductSummary> {
+    return withoutCost(await this.products.get(id), auth);
   }
 
   @RequirePermission("catalog.manage")

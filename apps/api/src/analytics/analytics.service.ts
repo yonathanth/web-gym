@@ -418,6 +418,7 @@ export class AnalyticsService {
       checkInsToday: checkIns.find((c) => c.allowed)?._count._all ?? 0,
       deniedToday: checkIns.find((c) => !c.allowed)?._count._all ?? 0,
       expiringWeek: expiring.length,
+      expiringSoon: expiring.slice(0, 6),
     };
   }
 

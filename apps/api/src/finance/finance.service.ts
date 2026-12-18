@@ -59,17 +59,20 @@ export class FinanceService {
     const start = from ?? addDays(end, -29);
     if (start > end || daysBetween(start, end) > 366) throw new BadRequestException({ message: "Pick a range of up to a year.", code: "bad_range" });
     const range = { gte: dbDate(start), lte: dbDate(end) };
-    const [closed, sales, refunds] = await Promise.all([
+    const [closed, sales, refunds, expenses, drawers] = await Promise.all([
       this.prisma.businessDay.findMany({ where: { date: range }, select: { date: true, closedAt: true } }),
       this.prisma.sale.groupBy({ by: ["businessDate"], where: { businessDate: range }, _sum: { total: true }, _count: { _all: true } }),
       this.prisma.refund.groupBy({ by: ["businessDate"], where: { businessDate: range }, _sum: { total: true } }),
+      this.prisma.expense.groupBy({ by: ["businessDate"], where: { businessDate: range } }),
+      this.prisma.cashSession.groupBy({ by: ["businessDate"], where: { businessDate: range } }),
     ]);
+    const busy = new Set([...sales, ...refunds, ...expenses, ...drawers].map((x) => isoDate(x.businessDate)));
     const entries: DayListEntry[] = [];
     for (let d = end; d >= start; d = addDays(d, -1)) {
       const c = closed.find((x) => isoDate(x.date) === d);
       const s = sales.find((x) => isoDate(x.businessDate) === d);
       const r = refunds.find((x) => isoDate(x.businessDate) === d);
-      entries.push({ date: d, closed: !!c, closedAt: c?.closedAt.toISOString() ?? null, netSales: (s?._sum.total ?? 0) - (r?._sum.total ?? 0), saleCount: s?._count._all ?? 0 });
+      entries.push({ date: d, closed: !!c, closedAt: c?.closedAt.toISOString() ?? null, netSales: (s?._sum.total ?? 0) - (r?._sum.total ?? 0), saleCount: s?._count._all ?? 0, active: busy.has(d) || !!c });
     }
     return entries;
   }

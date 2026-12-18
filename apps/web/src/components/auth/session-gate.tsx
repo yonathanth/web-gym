@@ -1,10 +1,10 @@
 "use client";
 
-import { Dumbbell } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
 import { SessionProvider, useMeQuery, useSignOut } from "@/lib/session";
+import { LogoTile } from "../brand/logo-mark";
 import { Button } from "../ui/button";
 import { Alert } from "../ui/feedback";
 import { AuthFrame } from "./auth-frame";
@@ -14,9 +14,7 @@ import { MfaSetup } from "./mfa-setup";
 function Splash() {
   return (
     <div className="grid min-h-dvh place-items-center">
-      <span className="grid size-12 animate-pulse place-items-center rounded-2xl bg-brand text-brand-text">
-        <Dumbbell className="size-6" />
-      </span>
+      <LogoTile className="size-12 animate-pulse rounded-2xl" />
     </div>
   );
 }

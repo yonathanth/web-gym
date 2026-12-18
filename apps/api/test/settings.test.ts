@@ -23,13 +23,15 @@ describe("settings and admin tools", () => {
     ({ app, prisma } = await createApp());
     await ensureRole(prisma, "Settings admin", ["settings.manage", "audit.view", "catalog.manage", "catalog.view"]);
     await ensureRole(prisma, "Plain staff", ["dashboard.view"]);
+    await ensureRole(prisma, "Door staff", ["checkin.operate", "members.view", "analytics.view"]);
+    await createUser(prisma, { email: "door-staff@example.com", fullName: "Kidist Haile", password: PASSWORD, roleNames: ["Door staff"] });
     await createUser(prisma, { email: "settings-admin@example.com", fullName: "Meron Tadesse", password: PASSWORD, roleNames: ["Settings admin"] });
     ({ client: admin } = await signInWithMfa(app, "settings-admin@example.com", PASSWORD));
     original = (await admin.get("/settings")).body;
   });
 
   afterAll(async () => {
-    await prisma.setting.deleteMany({ where: { key: { in: ["security.policy", "tax.default_vat_bp", "business.details", "receipt.settings"] } } });
+    await prisma.setting.deleteMany({ where: { key: { in: ["security.policy", "tax.default_vat_bp", "business.details", "receipt.settings", "app.features"] } } });
     await prisma.setting.update({ where: { key: "business.name" }, data: { value: original.business.name } });
     await prisma.setting.update({ where: { key: "theme.color" }, data: { value: original.theme.color } });
     await prisma.setting.update({ where: { key: "finance.approval_threshold" }, data: { value: original.money.approvalThreshold } });
@@ -123,5 +125,24 @@ describe("settings and admin tools", () => {
     expect(entry?.after).toMatchObject({ action: "settings." });
     const { c } = await login("plain-staff@example.com");
     expect((await c.get("/audit/export")).status).toBe(403);
+  });
+
+  it("turns check-in off and on, and the server enforces it", async () => {
+    await put("features", { checkIn: false });
+    const { c } = await login("door-staff@example.com");
+    expect(((await c.get("/settings/app")).body as AppSettings).features.checkIn).toBe(false);
+    const off = await c.post("/check-ins", { scan: "M-000001", area: "gym" });
+    expect(off.status).toBe(403);
+    expect(off.body.code).toBe("check_in_disabled");
+    expect((await c.get("/check-ins/stats")).status).toBe(403);
+    expect((await c.get("/analytics/check-ins?from=2026-01-01&to=2026-01-31")).status).toBe(403);
+
+    expect((await put("features", { checkIn: true })).status).toBe(200);
+    expect((await c.get("/check-ins/stats")).status).toBe(200);
+    expect((await c.get("/analytics/check-ins?from=2026-01-01&to=2026-01-31")).status).toBe(200);
+    expect((await put("features", { checkIn: "yes" })).status).toBe(400);
+
+    const audit = await prisma.auditLog.findFirst({ where: { action: "settings.features" }, orderBy: { id: "desc" } });
+    expect(audit?.after).toEqual({ checkIn: true });
   });
 });

@@ -7,7 +7,7 @@ What you see depends on your role. If a page says "You don't have access to this
 ## Signing in
 
 - **First time:** sign in with the temporary password you were given, then choose your own (12+ characters, mixing at least three of lowercase, uppercase, numbers and symbols, and not containing your name).
-- **Two-step sign-in:** if your role needs it, scan the QR code with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy) and enter the 6-digit code. Write the recovery codes on paper and keep them safe; each works once if you lose your phone.
+- **Two-step sign-in:** if the owner has turned it on for your role (or you choose to use it), scan the QR code with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy) and enter the 6-digit code. Write the recovery codes on paper and keep them safe; each works once if you lose your phone.
 - **Locked out after wrong passwords:** wait the time shown, or ask an admin to unlock you.
 - **Leaving the desk:** sign out from the menu at the top right. The system also signs you out after 30 minutes without activity.
 
@@ -23,11 +23,13 @@ What you see depends on your role. If a page says "You don't have access to this
 1. Search or scan products, click day passes, or pick a pending membership. A sale can mix all three.
 2. Add the member if there is one (optional for retail and passes).
 3. Click **Charge**, choose how they paid, then **Complete sale**.
-   - **Cash:** enter what they handed you to see the change.
-   - **telebirr, CBE Birr, bank or card:** type the transaction reference from their phone or slip. A sale can be split across methods.
+   - Pick the method: cash, telebirr, CBE Birr, bank or card. If they pay part one way and part another, use **Split payment**. The amounts must add up to the total exactly; a sale can't be recorded part-paid.
+   - For non-cash payments you can type the transaction number from their phone or slip. It's optional, but it makes it easy to match the payment against the statement later.
 4. Print or open the receipt if they want one. Day pass codes are on the receipt.
 
 Discounts need permission and a reason.
+
+The **Sales** page shows your own sales from today, so you can reprint a receipt. Managers and accountants see every sale.
 
 ### Memberships
 
@@ -37,7 +39,7 @@ Discounts need permission and a reason.
 
 ### Check-in
 
-Open **Check-in** and scan the member's card or day pass code, or search by name or number. The screen says whether they may enter and why not (expired, frozen, wrong area, pass used up).
+Only if the owner has turned it on in **Settings, Features**. Open **Check-in** and scan the member's card or day pass code, or search by name or number. The screen says whether they may enter and why not (expired, frozen, wrong area, pass used up).
 
 ### Refunds and voids
 
@@ -73,8 +75,8 @@ Above the approval limit, a manager types their own email and password on your s
   - check-in busy times.
 
   **Excel** downloads the report; **Print / PDF** prints it or saves it as a PDF.
-- **Users and roles:** create one account per person, choose their role, and disable accounts the day someone leaves.
-- **Settings:** business details and TIN for receipts, theme color, default VAT for new items, the refund approval limit, and the security policy.
+- **Users and roles:** create one account per person, choose their role, and disable accounts the day someone leaves. Managers can create and edit Front desk and Accountant accounts and reset their passwords; only the owner can disable accounts or manage managers.
+- **Settings:** business details and TIN for receipts, theme color, default VAT for new items, the refund approval limit, the security policy, and which features are on (check-in at the door is off until you need it).
 - **Audit log:** who did what and when. Run **Verify integrity** weekly; it confirms nobody has altered the log.
 
 ## Good habits

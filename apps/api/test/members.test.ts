@@ -6,7 +6,7 @@ import { DayPassesService } from "../src/members/day-passes.service.js";
 import { MembershipsService } from "../src/members/memberships.service.js";
 import { dbDate } from "../src/members/status.js";
 import type { PrismaService } from "../src/prisma/prisma.service.js";
-import { Client, createApp, createUser, ensureRole } from "./helpers.js";
+import { Client, createApp, createUser, ensureRole, setCheckIn } from "./helpers.js";
 
 const PASSWORD = "Strong-Member-Pass-31";
 
@@ -22,6 +22,7 @@ describe("memberships, day passes and check-in", () => {
     ({ app, prisma } = await createApp());
     memberships = app.get(MembershipsService);
     passes = app.get(DayPassesService);
+    await setCheckIn(app, true);
     await ensureRole(prisma, "Member desk", ["catalog.view", "catalog.manage", "members.view", "members.manage", "checkin.operate"]);
     await ensureRole(prisma, "Door only", ["checkin.operate"]);
     await createUser(prisma, { email: "desk@example.com", fullName: "Meron Tesfaye", password: PASSWORD, roleNames: ["Member desk"] });

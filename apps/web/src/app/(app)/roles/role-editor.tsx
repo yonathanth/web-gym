@@ -14,6 +14,7 @@ import { Alert } from "@/components/ui/feedback";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
+import { useAppSettings, useCheckInEnabled } from "@/lib/app-settings";
 import { ME_KEY, useCan, useMe } from "@/lib/session";
 
 export function RoleEditor({ role }: { role?: RoleSummary }) {
@@ -77,7 +78,9 @@ export function RoleEditor({ role }: { role?: RoleSummary }) {
     save.mutate(parsed.data);
   };
 
-  const needsMfa = MFA_REQUIRED_PERMISSIONS.some((p) => permissions.has(p));
+  const checkIn = useCheckInEnabled();
+  const mfaForAdmins = useAppSettings().data?.mfaForAdmins ?? false;
+  const needsMfa = mfaForAdmins && MFA_REQUIRED_PERMISSIONS.some((p) => permissions.has(p));
   const shown = role?.isOwner ? new Set(PERMISSION_GROUPS.flatMap((g) => g.permissions.map((p) => p.key as Permission))) : permissions;
 
   return (
@@ -130,7 +133,8 @@ export function RoleEditor({ role }: { role?: RoleSummary }) {
             </Card>
 
             {PERMISSION_GROUPS.map((group) => {
-              const keys = group.permissions.map((p) => p.key as Permission);
+              const perms = group.permissions.filter((p) => checkIn || p.key !== "checkin.operate");
+              const keys = perms.map((p) => p.key as Permission);
               const selected = keys.filter((k) => shown.has(k)).length;
               return (
                 <Card key={group.key} className="p-0">
@@ -147,7 +151,7 @@ export function RoleEditor({ role }: { role?: RoleSummary }) {
                     </span>
                   </div>
                   <div className="grid gap-x-2 p-2 md:grid-cols-2">
-                    {group.permissions.map((perm) => (
+                    {perms.map((perm) => (
                       <Checkbox
                         key={perm.key}
                         checked={shown.has(perm.key)}

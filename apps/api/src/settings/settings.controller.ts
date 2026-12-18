@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Param, Put } from "@nestjs/common";
 import {
   businessSettingsSchema,
+  featureSettingsSchema,
   moneySettingsSchema,
   receiptSettingsSchema,
   securitySettingsSchema,
@@ -23,6 +24,7 @@ const SCHEMAS = {
   money: moneySettingsSchema,
   theme: themeSettingsSchema,
   security: securitySettingsSchema,
+  features: featureSettingsSchema,
 } satisfies Record<SettingsSection, z.ZodType>;
 
 @Controller("settings")

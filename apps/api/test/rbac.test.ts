@@ -3,7 +3,7 @@ import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module.js";
 import type { PrismaService } from "../src/prisma/prisma.service.js";
-import { Client, createApp, createUser, ensureRole, signInWithMfa } from "./helpers.js";
+import { Client, createApp, createUser, ensureRole, setMfaForAdmins, signInWithMfa } from "./helpers.js";
 
 const PASSWORD = "Strong-Test-Pass-77";
 
@@ -15,12 +15,16 @@ describe("roles and permissions", () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await createApp());
+    await setMfaForAdmins(app, true);
     ownerRoleId = (await ensureRole(prisma, "Owner", [], true)).id;
     await createUser(prisma, { email: "boss@example.com", fullName: "Top Boss", password: PASSWORD, roleNames: ["Owner"] });
     ({ client: owner } = await signInWithMfa(app, "boss@example.com", PASSWORD));
   });
 
-  afterAll(() => app.close());
+  afterAll(async () => {
+    await setMfaForAdmins(app, false);
+    await app.close();
+  });
 
   it("applies role changes on the very next request", async () => {
     const role = await owner.post("/roles", { name: "Cashier", description: "Counter", permissions: ["sales.create", "sales.view"] });
