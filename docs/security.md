@@ -1,10 +1,10 @@
-# Web Gym security document
+# Security documentation
 
 Prepared for the INSA web application security assessment. It describes what the system is, what data it holds, how it is protected, and where each control can be verified in the code and tests. Requirement numbers refer to OWASP ASVS 4.0.3, Level 2.
 
 ## 1. System overview
 
-Web Gym is the gym's internal staff system: point of sale (retail items, memberships, day passes), member records and check-in, inventory, cash drawers, expenses, day close, reports, users and roles. Members have no access; only staff accounts exist.
+Shalops Gym Management is the gym's internal staff system: point of sale (retail items, memberships, day passes), member records and check-in, inventory, cash drawers, expenses, day close, reports, users and roles. Members have no access; only staff accounts exist.
 
 **Deployment.** One Windows machine on the gym's local network. Nothing is published to the internet.
 
@@ -56,7 +56,7 @@ Each row gives the control and where to verify it. "Test" refers to `apps/api/te
 | 2.2.1 | Rate limits: 300 requests/min per client, 10/min on sign-in, MFA and password endpoints | `app.module.ts`, `common/throttler.guard.ts`; `auth.test.ts`, `platform.test.ts` |
 | 2.4.1 | Argon2id with OWASP parameters | `security/password.service.ts` |
 | 2.5.x | No self-service recovery; an admin issues a one-time temporary password that must be changed at first sign-in | `users/users.service.ts`; e2e "front desk" test |
-| 2.7, 2.8 | TOTP (RFC 6238) two-step sign-in, replay-protected, with 10 single-use recovery codes. Required for anyone who can manage users, roles, settings or the audit log; an admin can require it for all staff. | `security/totp.ts`, `auth/auth.service.ts`; `security.test.ts`, `settings.test.ts`, e2e |
+| 2.7, 2.8 | TOTP (RFC 6238) two-step sign-in, replay-protected, with 10 single-use recovery codes. Any user can turn it on. The security policy can make it mandatory for anyone who can manage users, roles, settings or the audit log, or for all staff. | `security/totp.ts`, `auth/auth.service.ts`; `security.test.ts`, `settings.test.ts`, e2e |
 | 2.2.3 | Unknown emails take the same time as wrong passwords (a dummy hash is checked) | `password.service.ts` |
 
 ### V3 Session management
@@ -76,8 +76,9 @@ Each row gives the control and where to verify it. "Test" refers to `apps/api/te
 |---|---|---|
 | 4.1.1, 4.1.3 | Deny by default; permissions are checked on every request from the database (changes apply immediately) | `auth/auth.guard.ts`; `rbac.test.ts` |
 | 4.1.2 | Roles are data; permissions are a fixed catalog; the Owner role can't be changed or deleted, and the last owner can't be removed | `packages/shared/src/permissions.ts`, `roles/*`; `rbac.test.ts` |
-| 4.2.1 | No privilege escalation: people can only grant or manage what they hold themselves | `roles/escalation.ts`; `rbac.test.ts` |
-| 4.3.1 | Admin functions need MFA-enrolled sessions | `MFA_REQUIRED_PERMISSIONS`; `security.test.ts` |
+| 4.2.1 | No privilege escalation: people can only grant or manage what they hold themselves. Non-owners cannot manage anyone who can manage users, cannot assign roles that can, and cannot disable accounts; only owners manage owners. | `roles/escalation.ts`, `users/users.service.ts`; `rbac.test.ts`, `managers.test.ts` |
+| 4.2.1 | Data scoping: without "view all sales" a user sees only their own sales from today; product costs are withheld without "view stock" | `sales/sales.service.ts`, `catalog/catalog.controller.ts`; `finance.test.ts` |
+| 4.3.1 | With "Require two-step sign-in for admins" on, admin functions need MFA-enrolled sessions; users without it are restricted to the enrolment routes | `MFA_REQUIRED_PERMISSIONS`, `auth/session.service.ts`; `auth.test.ts`, `rbac.test.ts`, `managers.test.ts` |
 | 4.2.2 | CSRF: double-submit token and an Origin check on every state-changing request | `auth/csrf.guard.ts`; `auth.test.ts` |
 | — | Separation of duties: refunds and voids above a set amount need a second person to approve with their own password (and MFA) | `sales/sales.service.ts`; `finance.test.ts` |
 
@@ -176,6 +177,8 @@ Migrations and backups use the separate owner account (`webgym`). Verified by co
 
 | Item | Status |
 |---|---|
+| Two-step sign-in default | Off by default so a new installation can be set up without a phone. Recommended: turn on "Require two-step sign-in for admins" in Settings, Security policy, before going live. |
+| Payment references | Optional for non-cash payments to keep the front desk fast; reconciliation against telebirr and bank statements then relies on amount and time when a reference is missing. |
 | Fiscal receipts | Not yet integrated. Receipts are marked "NOT A FISCAL RECEIPT"; sales are recorded and ready to be submitted once the accredited provider (SantimPay) confirms its API. |
 | Breached-password check | Uses a built-in list of common and local passwords, not a full breach corpus (no internet lookups by design). |
 | Local certificate authority | Suitable for a closed LAN; each PC trusts it manually. The root key is stored on the server under `C:\WebGym\data\caddy`, readable by administrators only. |
