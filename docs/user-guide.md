@@ -85,3 +85,4 @@ Above the approval limit, a manager types their own email and password on your s
 - Never write passwords on the desk or share accounts.
 - Keep the USB backup drive plugged in overnight, and take it off-site once a week as agreed with the owner.
 - Receipts from this system are not fiscal receipts until the fiscal integration is live. Follow the gym's current fiscal procedure.
+- Once it is live, **Finance, Fiscal receipts** shows every invoice, credit note and cancellation. Selling never waits for the internet; waiting receipts are sent when it returns. **Refused** means the provider said no: fix the cause, then **Send again**. **Check needed** means the reply was lost: look the sale up in the provider's system first, then either **Enter IRN** or **Send again**.

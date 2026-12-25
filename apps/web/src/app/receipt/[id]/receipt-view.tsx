@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { PAYMENT_METHODS, type SaleDetail } from "@gym/shared";
 import { Printer } from "lucide-react";
+import { fiscalInProgress } from "@/components/finance/fiscal-ui";
 import { Button } from "@/components/ui";
 import { EmptyState, Skeleton } from "@/components/ui/feedback";
 import { api, type ApiError } from "@/lib/api";
@@ -20,16 +21,22 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 }
 
 export function ReceiptView({ id, businessName }: { id: string; businessName: string }) {
-  const sale = useQuery({ queryKey: ["sales", id], queryFn: () => api<SaleDetail>(`/sales/${id}`) });
+  const sale = useQuery({
+    queryKey: ["sales", id],
+    queryFn: () => api<SaleDetail>(`/sales/${id}`),
+    refetchInterval: (q) => (fiscalInProgress(q.state.data?.fiscal) ? 3_000 : false),
+  });
   const settings = useAppSettings().data;
   const biz = settings?.business;
   if (sale.isLoading) return <Skeleton className="mx-auto mt-10 h-96 w-80 rounded-2xl" />;
   if (!sale.data) return <EmptyState title="Receipt not found" body={(sale.error as ApiError | null)?.message} />;
   const s = sale.data;
+  const fiscal = s.fiscal?.state === "issued" ? s.fiscal : null;
   const passes = s.lines.flatMap((l) => l.passes);
 
   return (
     <main className="flex min-h-screen flex-col items-center gap-4 bg-neutral-100 py-8 print:bg-white print:py-0">
+      {fiscalInProgress(s.fiscal) && <p className="text-sm text-hint print:hidden">Waiting for the fiscal number. You can print now or wait a moment.</p>}
       <Button onClick={() => window.print()} className="print:hidden">
         <Printer /> Print
       </Button>
@@ -88,8 +95,17 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
           </div>
         )}
         {s.status !== "completed" && <p className="border-t border-dashed border-black py-2 text-center font-bold uppercase">{s.status === "voided" ? "Voided" : "Refunds recorded"}</p>}
+        {fiscal && (
+          <div className="flex flex-col items-center border-t border-dashed border-black py-2 text-center">
+            <p className="break-all">IRN {fiscal.irn}</p>
+            {fiscal.rrn && <p className="break-all">RRN {fiscal.rrn}</p>}
+            {fiscal.qrDataUrl && <img src={fiscal.qrDataUrl} alt="Fiscal QR code" className="mt-1 size-32" />}
+          </div>
+        )}
         <footer className="border-t border-dashed border-black pt-2 text-center">
-          <p className="font-bold">NOT A FISCAL RECEIPT</p>
+          {fiscal?.test && <p className="font-bold">TEST ONLY</p>}
+          {(!fiscal || fiscal.test) && <p className="font-bold">NOT A FISCAL RECEIPT</p>}
+          {fiscalInProgress(s.fiscal) && <p>Fiscal number pending</p>}
           {settings?.receipt.footer && <p className="whitespace-pre-line">{settings.receipt.footer}</p>}
         </footer>
       </article>

@@ -587,6 +587,7 @@ model Sale {
   lines          SaleLine[]
   payments       Payment[]
   refunds        Refund[]
+  fiscal         FiscalDocument[]
 
   @@index([businessDate])
   @@index([cashierId, createdAt])
@@ -647,10 +648,55 @@ model Refund {
   approvedBy   User?        @relation("RefundApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   lines        RefundLine[]
   payments     Payment[]
+  fiscal       FiscalDocument?
 
   @@index([saleId])
   @@index([businessDate])
   @@map("refunds")
+}
+
+enum FiscalKind {
+  invoice
+  credit_note
+  cancellation
+}
+
+enum FiscalState {
+  pending
+  sending
+  issued
+  failed
+  unconfirmed
+}
+
+model FiscalDocument {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  kind          FiscalKind
+  state         FiscalState @default(pending)
+  provider      String
+  test          Boolean
+  reference     String      @unique
+  saleId        String      @map("sale_id") @db.Uuid
+  refundId      String?     @unique @map("refund_id") @db.Uuid
+  payload       Json
+  total         Int
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now()) @map("next_attempt_at")
+  lockedUntil   DateTime?   @map("locked_until")
+  lastError     String?     @map("last_error")
+  externalId    String?     @map("external_id")
+  irn           String?
+  rrn           String?
+  qr            String?
+  issuedAt      DateTime?   @map("issued_at")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  sale          Sale        @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  refund        Refund?     @relation(fields: [refundId], references: [id], onDelete: Restrict)
+
+  @@index([state, nextAttemptAt])
+  @@index([saleId])
+  @@map("fiscal_documents")
 }
 
 model RefundLine {

@@ -1,0 +1,316 @@
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
+import { formatRefundNumber, formatSaleNumber, type fiscalConfirmSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
+import { PinoLogger } from "nestjs-pino";
+import QRCode from "qrcode";
+import type { z } from "zod";
+import { AuditService } from "../audit/audit.service.js";
+import { ENV } from "../config/config.module.js";
+import type { Env } from "../config/env.js";
+import { Prisma, type FiscalDocument } from "../generated/prisma/client.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import { FISCAL_PROVIDER, FiscalRejected, FiscalUnavailable, type FiscalLine, type FiscalPayload, type FiscalProvider, type FiscalResult } from "./fiscal.provider.js";
+
+type Tx = Prisma.TransactionClient;
+
+const TICK_MS = 2_000;
+const BATCH = 20;
+const SUBMIT_TIMEOUT_MS = 30_000;
+const LOCK_MS = 120_000;
+const BACKOFF_SECONDS = [15, 30, 60, 120, 300, 900];
+
+const later = (ms: number) => new Date(Date.now() + ms);
+const backoff = (attempts: number) => later(BACKOFF_SECONDS[Math.min(Math.max(attempts, 1), BACKOFF_SECONDS.length) - 1]! * 1000);
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Unknown error").slice(0, 300);
+
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The provider did not answer in time.")), SUBMIT_TIMEOUT_MS);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+const saleSelect = {
+  id: true,
+  number: true,
+  createdAt: true,
+  member: { select: { fullName: true } },
+  lines: {
+    orderBy: { lineNo: "asc" },
+    include: { product: { select: { sku: true } }, membership: { select: { planId: true } } },
+  },
+} satisfies Prisma.SaleSelect;
+
+type SaleRow = Prisma.SaleGetPayload<{ select: typeof saleSelect }>;
+
+function itemCode(l: SaleRow["lines"][number]): string {
+  if (l.product) return l.product.sku;
+  if (l.membership) return `PLAN-${l.membership.planId}`;
+  return `PASS-${l.passProductId}`;
+}
+
+const describe = (l: SaleRow["lines"][number]) => ({ lineNo: l.lineNo, code: itemCode(l), name: l.description, kind: l.kind, taxRateBp: l.taxRateBp });
+
+@Injectable()
+export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly logger: PinoLogger,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(FISCAL_PROVIDER) private readonly provider: FiscalProvider | null,
+  ) {
+    this.logger.setContext(FiscalService.name);
+  }
+
+  onApplicationBootstrap() {
+    if (!this.provider || this.env.NODE_ENV === "test") return;
+    this.timer = setInterval(() => {
+      this.processDue().catch((err: unknown) => this.logger.error({ err }, "Fiscal queue run failed"));
+    }, TICK_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async enqueueSale(tx: Tx, saleId: string): Promise<void> {
+    if (!this.provider) return;
+    const sale = await tx.sale.findUniqueOrThrow({
+      where: { id: saleId },
+      select: { ...saleSelect, tax: true, total: true, payments: { select: { method: true, amount: true } } },
+    });
+    await this.enqueue(tx, {
+      kind: "invoice",
+      reference: formatSaleNumber(sale.number),
+      saleId,
+      payload: {
+        at: sale.createdAt.toISOString(),
+        buyer: sale.member ? { name: sale.member.fullName } : null,
+        lines: sale.lines.map((l): FiscalLine => ({ ...describe(l), quantity: l.quantity, net: l.net, tax: l.tax, total: l.total })),
+        net: sale.total - sale.tax,
+        tax: sale.tax,
+        total: sale.total,
+        payments: sale.payments,
+        reason: null,
+      },
+    });
+  }
+
+  async enqueueRefund(tx: Tx, refundId: string): Promise<void> {
+    if (!this.provider) return;
+    const refund = await tx.refund.findUniqueOrThrow({
+      where: { id: refundId },
+      include: { lines: true, payments: { select: { method: true, amount: true } }, sale: { select: saleSelect } },
+    });
+    // Sales made before fiscal receipts were switched on have no invoice to correct.
+    const invoice = await tx.fiscalDocument.findFirst({ where: { saleId: refund.saleId, kind: "invoice" }, select: { provider: true } });
+    if (invoice?.provider !== this.provider.name) return;
+    const lines = new Map(refund.sale.lines.map((l) => [l.id, l]));
+    await this.enqueue(tx, {
+      kind: refund.kind === "void" ? "cancellation" : "credit_note",
+      reference: formatRefundNumber(refund.number),
+      saleId: refund.saleId,
+      refundId,
+      payload: {
+        at: refund.createdAt.toISOString(),
+        buyer: refund.sale.member ? { name: refund.sale.member.fullName } : null,
+        lines: refund.lines.map((r): FiscalLine => ({ ...describe(lines.get(r.saleLineId)!), quantity: r.quantity, net: r.net, tax: r.tax, total: r.total })),
+        net: refund.net,
+        tax: refund.tax,
+        total: refund.total,
+        payments: refund.payments.map((p) => ({ method: p.method, amount: -p.amount })),
+        reason: refund.reason,
+      },
+    });
+  }
+
+  private async enqueue(tx: Tx, doc: { kind: FiscalDocument["kind"]; reference: string; saleId: string; refundId?: string; payload: FiscalPayload }) {
+    await tx.fiscalDocument.create({
+      data: { ...doc, payload: doc.payload as Prisma.InputJsonValue, total: doc.payload.total, provider: this.provider!.name, test: this.provider!.test },
+    });
+  }
+
+  async processDue(): Promise<void> {
+    if (!this.provider || this.running) return;
+    this.running = true;
+    try {
+      const provider = this.provider.name;
+      const stuck = await this.prisma.fiscalDocument.findMany({ where: { provider, state: "sending", lockedUntil: { lt: new Date() } }, orderBy: { createdAt: "asc" }, take: BATCH });
+      for (const doc of stuck) await this.resolveUnknown(doc, doc.lastError ?? "Sending was interrupted.");
+
+      const due = await this.prisma.fiscalDocument.findMany({
+        where: {
+          provider,
+          state: "pending",
+          nextAttemptAt: { lte: new Date() },
+          OR: [{ kind: "invoice" }, { sale: { fiscal: { some: { kind: "invoice", state: "issued" } } } }],
+        },
+        orderBy: { createdAt: "asc" },
+        take: BATCH,
+      });
+      for (const doc of due) await this.send(doc);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async send(doc: FiscalDocument) {
+    const claimed = await this.prisma.fiscalDocument.updateMany({ where: { id: doc.id, state: "pending" }, data: { state: "sending", lockedUntil: later(LOCK_MS), attempts: { increment: 1 } } });
+    if (!claimed.count) return;
+    const attempts = doc.attempts + 1;
+    try {
+      const invoice = doc.kind === "invoice" ? null : await this.prisma.fiscalDocument.findFirstOrThrow({ where: { saleId: doc.saleId, kind: "invoice" } });
+      const result = await withTimeout(
+        this.provider!.submit({
+          kind: doc.kind,
+          reference: doc.reference,
+          payload: doc.payload as unknown as FiscalPayload,
+          original: invoice ? { irn: invoice.irn!, externalId: invoice.externalId } : null,
+        }),
+      );
+      await this.issue(doc, result);
+    } catch (error) {
+      if (error instanceof FiscalUnavailable) return void (await this.release(doc.id, { state: "pending", nextAttemptAt: backoff(attempts), lastError: messageOf(error) }));
+      if (error instanceof FiscalRejected) return this.settle(doc, "failed", messageOf(error));
+      await this.resolveUnknown({ ...doc, attempts }, messageOf(error));
+    }
+  }
+
+  // The provider may or may not have registered it, so it is never sent again until that is known.
+  private async resolveUnknown(doc: FiscalDocument, reason: string) {
+    let found: Awaited<ReturnType<FiscalProvider["find"]>>;
+    try {
+      found = await withTimeout(this.provider!.find(doc.reference));
+    } catch {
+      await this.prisma.fiscalDocument.updateMany({ where: { id: doc.id, state: "sending" }, data: { lockedUntil: later(60_000), lastError: reason } });
+      return;
+    }
+    if (found === "unsupported") return this.settle(doc, "unconfirmed", reason);
+    if (found === "not_found") return void (await this.release(doc.id, { state: "pending", nextAttemptAt: backoff(doc.attempts), lastError: reason }));
+    await this.issue(doc, found);
+  }
+
+  private release(id: string, data: Prisma.FiscalDocumentUpdateManyMutationInput) {
+    return this.prisma.fiscalDocument.updateMany({ where: { id, state: "sending" }, data: { ...data, lockedUntil: null } });
+  }
+
+  private async issue(doc: FiscalDocument, result: FiscalResult) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.fiscalDocument.updateMany({
+        where: { id: doc.id, state: "sending" },
+        data: { ...result, state: "issued", issuedAt: new Date(), lockedUntil: null, lastError: null },
+      });
+      if (count) await this.audit.record({ action: "fiscal.issued", entityType: "fiscal_document", entityId: doc.id, actorId: null, after: { kind: doc.kind, reference: doc.reference, irn: result.irn, test: doc.test } }, tx);
+    });
+  }
+
+  private async settle(doc: FiscalDocument, state: "failed" | "unconfirmed", reason: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.fiscalDocument.updateMany({ where: { id: doc.id, state: "sending" }, data: { state, lockedUntil: null, lastError: reason } });
+      if (count) await this.audit.record({ action: `fiscal.${state}`, entityType: "fiscal_document", entityId: doc.id, actorId: null, after: { kind: doc.kind, reference: doc.reference, reason } }, tx);
+    });
+  }
+
+  async retry(id: string, notRegistered: boolean): Promise<FiscalEntry> {
+    const doc = await this.find(id);
+    this.assertCurrentProvider(doc);
+    if (doc.state !== "failed" && doc.state !== "unconfirmed" && doc.state !== "pending") throw new BadRequestException({ message: "There is nothing to send again.", code: "not_retryable" });
+    if (doc.state === "unconfirmed" && !notRegistered) {
+      throw new BadRequestException({ message: "Check with the provider first: this may already be registered.", code: "check_first" });
+    }
+    await this.change(doc, "fiscal.retry", { state: "pending", nextAttemptAt: new Date() }, { from: doc.state, notRegistered });
+    return this.entry(id);
+  }
+
+  async confirm(id: string, input: z.output<typeof fiscalConfirmSchema>): Promise<FiscalEntry> {
+    const doc = await this.find(id);
+    if (doc.state !== "unconfirmed") throw new BadRequestException({ message: "Only an unconfirmed document can be marked as registered.", code: "not_unconfirmed" });
+    await this.change(doc, "fiscal.confirm", { ...input, state: "issued", issuedAt: new Date(), lastError: null }, input);
+    return this.entry(id);
+  }
+
+  private async change(doc: FiscalDocument, action: string, data: Prisma.FiscalDocumentUpdateManyMutationInput, detail: object) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.fiscalDocument.updateMany({ where: { id: doc.id, state: doc.state }, data });
+      if (!count) throw new ConflictException({ message: "This was just updated. Refresh and check again.", code: "stale" });
+      await this.audit.record({ action, entityType: "fiscal_document", entityId: doc.id, after: { kind: doc.kind, reference: doc.reference, ...detail } }, tx);
+    });
+  }
+
+  private assertCurrentProvider(doc: FiscalDocument) {
+    if (doc.provider !== this.provider?.name) throw new BadRequestException({ message: "This was created for a provider that is no longer connected.", code: "other_provider" });
+  }
+
+  private async find(id: string): Promise<FiscalDocument> {
+    const doc = await this.prisma.fiscalDocument.findUnique({ where: { id } });
+    if (!doc) throw new NotFoundException({ message: "Fiscal document not found.", code: "not_found" });
+    return doc;
+  }
+
+  async list(q: z.output<typeof fiscalListQuerySchema>): Promise<FiscalPage> {
+    const states = { attention: ["failed", "unconfirmed"], waiting: ["pending", "sending"], issued: ["issued"], all: undefined }[q.filter] as FiscalDocument["state"][] | undefined;
+    const rows = await this.prisma.fiscalDocument.findMany({
+      where: { ...(states ? { state: { in: states } } : {}), ...(q.cursor ? { id: { lt: q.cursor } } : {}) },
+      include: { sale: { select: { number: true } } },
+      orderBy: { id: "desc" },
+      take: q.limit + 1,
+    });
+    const page = rows.slice(0, q.limit);
+    return { entries: page.map(toEntry), nextCursor: rows.length > q.limit ? page.at(-1)!.id : null };
+  }
+
+  private async entry(id: string): Promise<FiscalEntry> {
+    return toEntry(await this.prisma.fiscalDocument.findUniqueOrThrow({ where: { id }, include: { sale: { select: { number: true } } } }));
+  }
+
+  async summary(): Promise<FiscalSummary> {
+    const groups = await this.prisma.fiscalDocument.groupBy({ by: ["state"], _count: { _all: true }, _min: { createdAt: true } });
+    const count = (...states: FiscalDocument["state"][]) => groups.filter((g) => states.includes(g.state)).reduce((a, g) => a + g._count._all, 0);
+    const oldest = groups.flatMap((g) => ((g.state === "pending" || g.state === "sending") && g._min.createdAt ? [g._min.createdAt.getTime()] : []));
+    return {
+      provider: this.provider?.name ?? null,
+      test: this.provider?.test ?? false,
+      waiting: count("pending", "sending"),
+      attention: count("failed", "unconfirmed"),
+      oldestWaitingAt: oldest.length ? new Date(Math.min(...oldest)).toISOString() : null,
+    };
+  }
+}
+
+type EntryRow = FiscalDocument & { sale: { number: number } };
+
+function toEntry(d: EntryRow): FiscalEntry {
+  return {
+    id: d.id,
+    kind: d.kind,
+    state: d.state,
+    reference: d.reference,
+    test: d.test,
+    sale: { id: d.saleId, number: formatSaleNumber(d.sale.number) },
+    total: d.total,
+    attempts: d.attempts,
+    lastError: d.lastError,
+    irn: d.irn,
+    rrn: d.rrn,
+    createdAt: d.createdAt.toISOString(),
+    nextAttemptAt: d.state === "pending" ? d.nextAttemptAt.toISOString() : null,
+    issuedAt: d.issuedAt?.toISOString() ?? null,
+  };
+}
+
+export async function toFiscalInfo(d: FiscalDocument | null | undefined): Promise<FiscalInfo | null> {
+  if (!d) return null;
+  return {
+    state: d.state,
+    test: d.test,
+    irn: d.irn,
+    rrn: d.rrn,
+    qrDataUrl: d.qr ? await QRCode.toDataURL(d.qr, { errorCorrectionLevel: "M", margin: 1, width: 240 }) : null,
+    issuedAt: d.issuedAt?.toISOString() ?? null,
+  };
+}

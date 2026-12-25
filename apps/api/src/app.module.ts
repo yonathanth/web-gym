@@ -10,6 +10,7 @@ import { InventoryModule } from "./inventory/inventory.module.js";
 import { MembersModule } from "./members/members.module.js";
 import { CashModule } from "./cash/cash.module.js";
 import { FinanceModule } from "./finance/finance.module.js";
+import { FiscalModule } from "./fiscal/fiscal.module.js";
 import { SalesModule } from "./sales/sales.module.js";
 import { AnalyticsModule } from "./analytics/analytics.module.js";
 import { CsrfGuard } from "./auth/csrf.guard.js";
@@ -43,6 +44,7 @@ import { UsersModule } from "./users/users.module.js";
     MembersModule,
     FinanceModule,
     CashModule,
+    FiscalModule,
     SalesModule,
     AnalyticsModule,
   ],

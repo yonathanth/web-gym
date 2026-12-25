@@ -5,6 +5,7 @@ import { businessToday, PAYMENT_METHODS, type SaleDetail } from "@gym/shared";
 import { ArrowLeft, Ban, Printer, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { FiscalBadge, fiscalInProgress } from "@/components/finance/fiscal-ui";
 import { SaleStatusBadge } from "@/components/finance/finance-ui";
 import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { api, type ApiError } from "@/lib/api";
@@ -15,7 +16,11 @@ import { RefundDialog, VoidDialog } from "./refund-dialogs";
 
 export function SaleDetailView({ id }: { id: string }) {
   const can = useCan();
-  const sale = useQuery({ queryKey: ["sales", id], queryFn: () => api<SaleDetail>(`/sales/${id}`) });
+  const sale = useQuery({
+    queryKey: ["sales", id],
+    queryFn: () => api<SaleDetail>(`/sales/${id}`),
+    refetchInterval: (q) => ([q.state.data?.fiscal, ...(q.state.data?.refunds.map((r) => r.fiscal) ?? [])].some(fiscalInProgress) ? 3_000 : false),
+  });
   const [dialog, setDialog] = useState<"refund" | "void" | null>(null);
   if (sale.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
   if (!sale.data) return <EmptyState title="Sale not found" body={(sale.error as ApiError | null)?.message} />;
@@ -121,6 +126,11 @@ export function SaleDetailView({ id }: { id: string }) {
                 ))}
               </ul>
               {r.payments.length > 0 && <p className="mt-2 text-sm">Paid back: {r.payments.map((p) => `${PAYMENT_METHODS[p.method]} ${money(p.amount)}`).join(", ")}</p>}
+              {r.fiscal && (
+                <div className="mt-2 flex items-center gap-2 text-sm text-hint">
+                  {r.kind === "void" ? "Fiscal cancellation" : "Fiscal credit note"} <FiscalBadge state={r.fiscal.state} test={r.fiscal.test} />
+                </div>
+              )}
             </Card>
           ))}
         </div>
@@ -184,7 +194,9 @@ export function SaleDetailView({ id }: { id: string }) {
               <div>
                 <dt className="text-hint">Fiscal receipt</dt>
                 <dd>
-                  <Badge tone="warning">Pending</Badge>
+                  {s.fiscal ? <FiscalBadge state={s.fiscal.state} test={s.fiscal.test} /> : <Badge>Not sent</Badge>}
+                  {s.fiscal?.irn && <p className="mt-1 font-mono text-xs break-all text-hint">IRN {s.fiscal.irn}</p>}
+                  {s.fiscal?.rrn && <p className="font-mono text-xs break-all text-hint">RRN {s.fiscal.rrn}</p>}
                 </dd>
               </div>
               {s.note && (

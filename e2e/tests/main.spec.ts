@@ -46,7 +46,7 @@ test.describe.serial("a day at the gym", () => {
     page.on("pageerror", (e) => problems.push(e.message));
   });
 
-  test("owner signs in and is made to set up two-step sign-in", async () => {
+  test("owner signs in, changes the password and turns on two-step sign-in", async () => {
     await page.goto("/login");
     await page.getByLabel("Email").fill(OWNER.email);
     await page.getByLabel("Password", { exact: true }).fill(OWNER.password);
@@ -56,7 +56,9 @@ test.describe.serial("a day at the gym", () => {
     await page.getByLabel("New password", { exact: true }).fill("Barbell-Rack-Strong-37");
     await page.getByLabel(/^Confirm/).fill("Barbell-Rack-Strong-37");
     await page.getByRole("button", { name: "Save and continue" }).click();
-    await expect(page.getByRole("heading", { name: "Set up two-step sign-in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await page.goto("/account");
+    await page.getByRole("button", { name: "Turn on two-step sign-in" }).click();
     await page.getByRole("button", { name: "Set up authenticator app" }).click();
     secret = (await page.locator("code").first().innerText()).replace(/\s/g, "");
     await page.getByLabel("Code").fill(totp(secret));
@@ -73,6 +75,7 @@ test.describe.serial("a day at the gym", () => {
       ["/members", "Members"],
       ["/inventory", "Inventory"],
       ["/finance", "Business days"],
+      ["/finance/fiscal", "Fiscal receipts"],
       ["/analytics", "Analytics"],
       ["/settings", "Settings"],
       ["/audit", "Audit log"],

@@ -9,6 +9,7 @@ import { BarChart, HBarList } from "@/components/charts/bar-chart";
 import { Alert, Badge, Card, CardHeader, EmptyState, Skeleton, StatCard } from "@/components/ui";
 import { api, type ApiError } from "@/lib/api";
 import { useCheckInEnabled } from "@/lib/app-settings";
+import { timeAgo } from "@/lib/format";
 import { compactBirr, money } from "@/lib/money";
 import { useCan } from "@/lib/session";
 import { DeskSection, MoreLink } from "./dashboard-desk";
@@ -22,6 +23,8 @@ function change(now: number, before: number) {
   return `${pct >= 0 ? "+" : ""}${pct.toFixed(0)}%`;
 }
 
+const isOverdue = (since: string) => Date.now() - new Date(since).getTime() > 3_600_000;
+
 export function DashboardView() {
   const can = useCan();
   const checkIn = useCheckInEnabled();
@@ -29,7 +32,7 @@ export function DashboardView() {
 
   if (dash.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
   if (!dash.data) return <Alert tone="danger">{(dash.error as ApiError | null)?.message ?? "Could not load the dashboard."}</Alert>;
-  const { money: m, members, stock, cash, system } = dash.data;
+  const { money: m, members, stock, cash, fiscal, system } = dash.data;
   const analytics = can("analytics.view");
 
   if (!m && !members && !stock && !cash && !system && !can("sales.create")) {
@@ -45,6 +48,16 @@ export function DashboardView() {
               <li key={w}>{w}</li>
             ))}
           </ul>
+        </Alert>
+      )}
+      {fiscal && fiscal.attention > 0 && (
+        <Alert tone="danger" title={`${fiscal.attention} fiscal receipt${fiscal.attention === 1 ? " needs" : "s need"} attention`}>
+          Check them in <Link href="/finance/fiscal" className="font-medium underline">Fiscal receipts</Link>.
+        </Alert>
+      )}
+      {fiscal?.oldestWaitingAt && isOverdue(fiscal.oldestWaitingAt) && (
+        <Alert tone="warning" title="Sales are waiting for their fiscal receipt">
+          The oldest is from {timeAgo(fiscal.oldestWaitingAt)}. Check the internet connection, then <Link href="/finance/fiscal" className="font-medium underline">Fiscal receipts</Link>.
         </Alert>
       )}
       {cash && cash.unclosedPastDays > 0 && (

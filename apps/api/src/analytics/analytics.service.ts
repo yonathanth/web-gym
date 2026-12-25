@@ -33,6 +33,7 @@ import type { AuthContext } from "../auth/auth.types.js";
 import { ENV } from "../config/config.module.js";
 import type { Env } from "../config/env.js";
 import { isoDate } from "../members/status.js";
+import { FiscalService } from "../fiscal/fiscal.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 type DayFacts = { totals: Totals; payments: Record<PaymentMethod, number>; expenses: number };
@@ -51,6 +52,7 @@ export class AnalyticsService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(ENV) private readonly env: Env,
+    private readonly fiscal: FiscalService,
   ) {}
 
   async facts(from: string, to: string): Promise<Map<string, DayFacts>> {
@@ -381,6 +383,7 @@ export class AnalyticsService {
       members: can("members.view", "checkin.operate") ? await this.memberKpis(today) : null,
       stock: can("inventory.view") ? await this.stockKpis() : null,
       cash: can("cash.view", "cash.manage", "finance.close") ? await this.cashKpis(today) : null,
+      fiscal: can("fiscal.manage") ? await this.fiscal.summary() : null,
       system: can("settings.manage") ? this.systemHealth() : null,
     };
   }

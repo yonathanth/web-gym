@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FiscalInfo } from "./fiscal.js";
 import { MAX_PRICE_SANTIM } from "./inventory.js";
 
 export const PAYMENT_METHODS = {
@@ -244,6 +245,7 @@ export type RefundDetail = {
   approvedBy: PersonRef | null;
   lines: { saleLineId: string; description: string; quantity: number; total: number; restocked: boolean }[];
   payments: PaymentEntry[];
+  fiscal: FiscalInfo | null;
 };
 
 export type SaleDetail = SaleSummary & {
@@ -256,7 +258,7 @@ export type SaleDetail = SaleSummary & {
   lines: SaleLineDetail[];
   payments: PaymentEntry[];
   refunds: RefundDetail[];
-  fiscalStatus: "pending";
+  fiscal: FiscalInfo | null;
 };
 
 export type SalePage = { entries: SaleSummary[]; nextCursor: string | null };

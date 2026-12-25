@@ -43,7 +43,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Money",
     items: [
-      { href: "/finance", label: "Finance", icon: Wallet, ready: true, anyOf: ["finance.view", "cash.view", "cash.manage", "expenses.manage"] },
+      { href: "/finance", label: "Finance", icon: Wallet, ready: true, anyOf: ["finance.view", "cash.view", "cash.manage", "expenses.manage", "fiscal.manage"] },
       { href: "/analytics", label: "Analytics", icon: BarChart3, ready: true, anyOf: ["analytics.view"] },
     ],
   },

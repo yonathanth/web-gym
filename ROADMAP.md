@@ -28,6 +28,10 @@ POS cart mixing products, memberships, and passes; discounts by permission; spli
 
 ## 7. Fiscal receipts
 `FiscalProvider` interface, fiscal queue with retries, credit notes for refunds, failure dashboard, SantimPay (or accredited provider) adapter once their API is confirmed.
+- [x] Queue, retries, credit notes, cancellations, failure screen, IRN/QR on the receipt, tested against a simulator (`FISCAL_PROVIDER=simulator`)
+- [ ] SantimPay adapter (needs their test server, our own key and example replies)
+- [ ] The rest of what the SantimPay POS offers, through its API: company buyers with TIN, credit sales and later payment, debit notes, withholding receipts, excise and HSN codes, promotions and coupons, X/Z reports
+
 **Done when:** every sale and refund has a fiscal status, and the sandbox provider issues receipts with IRN/QR printed.
 
 ## 8. Analytics and reports (done)

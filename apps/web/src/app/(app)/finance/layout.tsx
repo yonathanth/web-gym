@@ -11,9 +11,10 @@ export default function FinanceLayout({ children }: { children: ReactNode }) {
     ...(can("finance.view") ? [{ href: "/finance", label: "Days", exact: true }] : []),
     ...(can(["cash.view", "cash.manage"], "any") ? [{ href: "/finance/drawers", label: "Cash drawers" }] : []),
     ...(can(["finance.view", "expenses.manage"], "any") ? [{ href: "/finance/expenses", label: "Expenses" }] : []),
+    ...(can("fiscal.manage") ? [{ href: "/finance/fiscal", label: "Fiscal receipts" }] : []),
   ];
   return (
-    <PermissionGate anyOf={["finance.view", "cash.view", "cash.manage", "expenses.manage"]}>
+    <PermissionGate anyOf={["finance.view", "cash.view", "cash.manage", "expenses.manage", "fiscal.manage"]}>
       <SectionTabs tabs={tabs} />
       {children}
     </PermissionGate>

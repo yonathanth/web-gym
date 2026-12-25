@@ -24,6 +24,7 @@ import { AuthService } from "../auth/auth.service.js";
 import type { AuthContext } from "../auth/auth.types.js";
 import { CashService, expectedCash } from "../cash/cash.service.js";
 import { PostingLock } from "../finance/posting.js";
+import { FiscalService, toFiscalInfo } from "../fiscal/fiscal.service.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { StockLedger } from "../inventory/stock-ledger.js";
 import { DayPassesService, dayPassStatus } from "../members/day-passes.service.js";
@@ -46,7 +47,8 @@ const saleInclude = {
     include: { membership: { select: { id: true, number: true } }, passes: { orderBy: { createdAt: "asc" } }, refundLines: { select: { quantity: true, total: true } } },
   },
   payments: { where: { saleId: { not: null } }, orderBy: { createdAt: "asc" } },
-  refunds: { orderBy: { createdAt: "asc" }, include: { createdBy: person, approvedBy: person, lines: true, payments: true } },
+  refunds: { orderBy: { createdAt: "asc" }, include: { createdBy: person, approvedBy: person, lines: true, payments: true, fiscal: true } },
+  fiscal: { where: { kind: "invoice" } },
 } satisfies Prisma.SaleInclude;
 
 type SaleRow = Prisma.SaleGetPayload<{ include: typeof saleInclude }>;
@@ -88,9 +90,9 @@ function toSummary(s: SaleListRow | SaleRow): SaleSummary {
 
 const paymentEntry = (p: { method: PaymentEntry["method"]; amount: number; reference: string | null }): PaymentEntry => ({ method: p.method, amount: Math.abs(p.amount), reference: p.reference });
 
-function toDetail(s: SaleRow): SaleDetail {
+async function toDetail(s: SaleRow): Promise<SaleDetail> {
   const descriptions = new Map(s.lines.map((l) => [l.id, l.description]));
-  const refunds: RefundDetail[] = s.refunds.map((r) => ({
+  const refunds: RefundDetail[] = await Promise.all(s.refunds.map(async (r) => ({
     id: r.id,
     number: formatRefundNumber(r.number),
     kind: r.kind,
@@ -103,7 +105,8 @@ function toDetail(s: SaleRow): SaleDetail {
     approvedBy: r.approvedBy,
     lines: r.lines.map((l) => ({ saleLineId: l.saleLineId, description: descriptions.get(l.saleLineId) ?? "", quantity: l.quantity, total: l.total, restocked: l.restocked })),
     payments: r.payments.map(paymentEntry),
-  }));
+    fiscal: await toFiscalInfo(r.fiscal),
+  })));
   return {
     ...toSummary(s),
     subtotal: s.subtotal,
@@ -132,7 +135,7 @@ function toDetail(s: SaleRow): SaleDetail {
     })),
     payments: s.payments.map(paymentEntry),
     refunds,
-    fiscalStatus: "pending",
+    fiscal: await toFiscalInfo(s.fiscal[0]),
   };
 }
 
@@ -158,6 +161,7 @@ export class SalesService {
     private readonly memberships: MembershipsService,
     private readonly dayPasses: DayPassesService,
     private readonly settings: SettingsService,
+    private readonly fiscal: FiscalService,
   ) {}
 
   async detail(id: string, auth: AuthContext): Promise<SaleDetail> {
@@ -292,6 +296,7 @@ export class SalesService {
           },
           tx,
         );
+        await this.fiscal.enqueueSale(tx, sale.id);
         return sale.id;
       });
       return this.load(id);
@@ -474,6 +479,7 @@ export class SalesService {
             businessDate: dbDate(today),
           })),
         });
+        await this.fiscal.enqueueRefund(tx, refund.id);
         await this.audit.record(
           {
             action: o.kind === "void" ? "sale.void" : "sale.refund",

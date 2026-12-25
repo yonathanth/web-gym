@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FiscalSummary } from "./fiscal.js";
 import { addDays, daysBetween } from "./dates.js";
 import type { PaymentMethod } from "./finance.js";
 import type { Area } from "./members.js";
@@ -144,6 +145,7 @@ export type Dashboard = {
   members: { activeMemberships: number; checkInsToday: number; deniedToday: number; expiringWeek: number; pendingPayment: number; expiringSoon: ExpiringMembership[] } | null;
   stock: { lowCount: number; items: LowStockItem[] } | null;
   cash: { openDrawers: number; unclosedPastDays: number } | null;
+  fiscal: FiscalSummary | null;
   system: { lastBackupAt: string | null; lastUsbCopyAt: string | null; warnings: string[] } | null;
 };
 

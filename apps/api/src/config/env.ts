@@ -13,10 +13,15 @@ const envSchema = z
     WEB_ORIGIN: z.url(),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     DATA_ENCRYPTION_KEY: base64Key,
+    FISCAL_PROVIDER: z.enum(["none", "simulator"]).default("none"),
+    FISCAL_SIMULATOR_MODE: z.enum(["ok", "down", "reject", "timeout"]).default("ok"),
     BACKUP_STATUS_FILE: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;
+    if (env.FISCAL_PROVIDER === "simulator") {
+      ctx.addIssue({ code: "custom", path: ["FISCAL_PROVIDER"], message: "the simulator issues fake receipts and can't run in production" });
+    }
     if (!env.WEB_ORIGIN.startsWith("https://")) {
       ctx.addIssue({ code: "custom", path: ["WEB_ORIGIN"], message: "must use https in production" });
     }

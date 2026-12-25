@@ -5,7 +5,7 @@ const APPEND_ONLY = [
   "audit_log", "business_days", "cash_movements", "check_ins", "expenses", "payments",
   "refund_lines", "refunds", "sale_lines", "sales", "stock_movements", "stock_receipts",
 ];
-const NO_DELETE = ["cash_sessions"];
+const NO_DELETE = ["cash_sessions", "fiscal_documents"];
 
 function scramVerifier(password) {
   const salt = randomBytes(16);
