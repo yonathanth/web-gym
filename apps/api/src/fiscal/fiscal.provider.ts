@@ -9,20 +9,29 @@ export type FiscalLine = {
   kind: "product" | "membership" | "day_pass";
   quantity: number;
   taxRateBp: number;
+  exciseRateBp: number;
+  excise: number;
+  hsCode: string | null;
   net: number;
   tax: number;
   total: number;
 };
 
+export type FiscalBuyer =
+  | { type: "person"; name: string }
+  | { type: "company"; name: string; tin: string; vatNumber: string | null; phone: string | null; email: string | null; region: string | null; city: string | null; address: string | null };
+
 export type FiscalPayload = {
   at: string;
-  buyer: { name: string } | null;
+  buyer: FiscalBuyer | null;
   lines: FiscalLine[];
   net: number;
   tax: number;
   total: number;
   payments: { method: string; amount: number }[];
   reason: string | null;
+  dueDate: string | null;
+  withholding: { base: number; rateBp: number; amount: number } | null;
 };
 
 export type FiscalRequest = {
@@ -32,6 +41,7 @@ export type FiscalRequest = {
   original: { irn: string; externalId: string | null } | null;
 };
 
+// The RRN may arrive after the IRN; leave it null and the queue asks for it later through find().
 export type FiscalResult = { irn: string; rrn: string | null; qr: string | null; externalId: string | null };
 
 export interface FiscalProvider {

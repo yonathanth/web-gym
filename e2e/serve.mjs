@@ -75,6 +75,7 @@ const proxy = https.createServer({ key: readFileSync(key), cert: readFileSync(ce
     up.pipe(res);
   });
   upstream.on("error", () => {
+    if (res.headersSent) return res.destroy();
     res.writeHead(502);
     res.end("upstream unavailable");
   });

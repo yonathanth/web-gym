@@ -25,6 +25,8 @@ export const PERMISSION_GROUPS = [
       { key: "sales.view_all", label: "View all sales", description: "See every sale from any day and any cashier, with payment details." },
       { key: "sales.create", label: "Make sales", description: "Use the point of sale to sell items, memberships and passes." },
       { key: "sales.discount", label: "Give discounts", description: "Apply discounts to sale lines or whole sales." },
+      { key: "sales.credit", label: "Sell on credit", description: "Let a known customer pay later, and record those payments.", sensitive: true },
+      { key: "sales.debit", label: "Charge more on a sale", description: "Add a debit note to a past sale that was undercharged.", sensitive: true },
       { key: "sales.void", label: "Void sales", description: "Cancel a sale with a reason. Creates a reversing entry.", sensitive: true },
       { key: "sales.refund", label: "Refund sales", description: "Return money for a sale with a reason.", sensitive: true },
       { key: "sales.approve", label: "Approve voids and refunds", description: "Give second approval for voids and refunds above the limit.", sensitive: true },

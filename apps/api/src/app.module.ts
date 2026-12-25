@@ -11,6 +11,8 @@ import { MembersModule } from "./members/members.module.js";
 import { CashModule } from "./cash/cash.module.js";
 import { FinanceModule } from "./finance/finance.module.js";
 import { FiscalModule } from "./fiscal/fiscal.module.js";
+import { CompaniesModule } from "./companies/companies.module.js";
+import { PromotionsModule } from "./promotions/promotions.module.js";
 import { SalesModule } from "./sales/sales.module.js";
 import { AnalyticsModule } from "./analytics/analytics.module.js";
 import { CsrfGuard } from "./auth/csrf.guard.js";
@@ -45,6 +47,8 @@ import { UsersModule } from "./users/users.module.js";
     FinanceModule,
     CashModule,
     FiscalModule,
+    CompaniesModule,
+    PromotionsModule,
     SalesModule,
     AnalyticsModule,
   ],

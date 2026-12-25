@@ -2,11 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PAYMENT_METHODS, type DrawerDetail, type PaymentMethod } from "@gym/shared";
-import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Lock } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Lock, Printer } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CloseDrawerDialog } from "@/components/finance/finance-ui";
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, Skeleton } from "@/components/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
 import { Field, Textarea } from "@/components/ui/field";
@@ -68,7 +68,7 @@ export function DrawerDetailView({ id }: { id: string }) {
   const manage = can("cash.manage") && open;
   const rows: [string, number][] = [
     ["Starting float", d.openingFloat],
-    ["Cash sales", d.cashSales],
+    ["Cash taken", d.cashSales],
     ["Cash refunds", d.cashRefunds],
     ["Cash put in", d.payIns],
     ["Cash taken out", -d.payOuts],
@@ -90,6 +90,11 @@ export function DrawerDetailView({ id }: { id: string }) {
         subtitle={`${d.user.fullName} · opened ${formatDateTime(d.openedAt)}${d.closedAt ? ` · closed ${formatDateTime(d.closedAt)}${d.closedBy ? ` by ${d.closedBy.fullName}` : ""}` : ""}`}
         actions={
           <div className="flex flex-wrap gap-2">
+            {!d.blind && (
+              <ButtonLink href={`/drawer-report/${d.id}`} target="_blank" variant="secondary">
+                <Printer /> {open ? "X report" : "Z report"}
+              </ButtonLink>
+            )}
             {manage && (
               <>
                 <Button variant="secondary" onClick={() => setDialog("pay_in")}>

@@ -1,14 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PAYMENT_METHODS, type ApprovalInput, type DrawerSummary, type PaymentInput, type PaymentMethod, type SaleStatus } from "@gym/shared";
+import { DEFAULT_WITHHOLDING_BP, PAYMENT_METHODS, type ApprovalInput, type DrawerSummary, type PaymentInput, type PaymentMethod, type SaleSummary } from "@gym/shared";
 import { Plus, ShieldCheck, X } from "lucide-react";
 import { useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, Input, Select, Textarea, Toggle } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { api, type ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -16,14 +17,16 @@ import { birrInput, money, parseBirr } from "@/lib/money";
 
 export const METHODS = Object.entries(PAYMENT_METHODS) as [PaymentMethod, string][];
 
-const SALE_STATUS: Record<SaleStatus, { label: string; tone: BadgeTone }> = {
+const SALE_STATUS: Record<SaleSummary["status"], { label: string; tone: BadgeTone }> = {
   completed: { label: "Paid", tone: "success" },
   partially_refunded: { label: "Part refunded", tone: "warning" },
   refunded: { label: "Refunded", tone: "neutral" },
   voided: { label: "Voided", tone: "danger" },
 };
 
-export function SaleStatusBadge({ status }: { status: SaleStatus }) {
+export function SaleStatusBadge({ sale }: { sale: Pick<SaleSummary, "status" | "balance"> }) {
+  const { status, balance } = sale;
+  if (balance.outstanding > 0) return <Badge tone="warning">{balance.received + balance.withheld > 0 ? "Part paid" : "Not paid"}</Badge>;
   return <Badge tone={SALE_STATUS[status].tone}>{SALE_STATUS[status].label}</Badge>;
 }
 
@@ -81,6 +84,34 @@ export function PaymentEditor({ rows, onChange, total, label = "Paid with" }: { 
         >
           <Plus className="size-4" /> Split payment
         </button>
+      )}
+    </div>
+  );
+}
+
+export type WithholdingState = { on: boolean; rate: string };
+export const NO_WITHHOLDING: WithholdingState = { on: false, rate: String(DEFAULT_WITHHOLDING_BP / 100) };
+
+/** Basis points, or null when off or not a valid rate. */
+export function withholdingRate(v: WithholdingState): number | null {
+  if (!v.on || !/^\d{1,2}(\.\d{1,2})?$/.test(v.rate)) return null;
+  const bp = Math.round(Number(v.rate) * 100);
+  return bp > 0 && bp <= 5_000 ? bp : null;
+}
+
+export function WithholdingFields({ value, onChange, amount }: { value: WithholdingState; onChange: (v: WithholdingState) => void; amount: number }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-separator p-3">
+      <Toggle checked={value.on} onChange={(on) => onChange({ ...value, on })} label="Company withholds tax" description="They keep part of the price and pay it to the tax office for you." />
+      {value.on && (
+        <div className="flex items-end justify-between gap-4">
+          <div className="w-28">
+            <Field label="Rate %">{(p) => <Input {...p} inputMode="decimal" value={value.rate} onChange={(e) => onChange({ ...value, rate: e.target.value.replace(/[^\d.]/g, "") })} className="tabular" />}</Field>
+          </div>
+          <p className="pb-2.5 text-sm text-hint">
+            Withheld <span className="tabular font-semibold text-text">{money(amount)}</span>
+          </p>
+        </div>
       )}
     </div>
   );
@@ -165,7 +196,14 @@ export function CloseDrawerDialog({ drawer, onClose, force }: { drawer: DrawerSu
   if (result) {
     const v = result.variance ?? 0;
     return (
-      <Dialog open onClose={onClose} title={`${result.number} closed`} footer={<Button onClick={onClose}>Done</Button>}>
+      <Dialog open onClose={onClose} title={`${result.number} closed`} footer={
+          <>
+            <ButtonLink href={`/drawer-report/${result.id}`} target="_blank" variant="secondary">
+              Z report
+            </ButtonLink>
+            <Button onClick={onClose}>Done</Button>
+          </>
+        }>
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <dt className="text-hint">Expected</dt>
           <dd className="tabular text-right font-medium">{money(result.expected ?? 0)}</dd>

@@ -207,7 +207,7 @@ describe("point of sale, drawers and day close", () => {
     expect(day.status).toBe(200);
     const s = day.body;
     const paid = Object.values(s.payments as Record<string, number>).reduce((a, b) => a + b, 0);
-    expect(paid).toBe(s.netSales);
+    expect(paid + s.withheld + s.creditChange).toBe(s.netSales);
     expect(s.payments).toMatchObject({ telebirr: 104_600, card: 2_000 });
     expect(s.expenses.total).toBe(1_000);
     expect(s.costOfGoods).toBe(2_000);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { productSchema, UNITS, type CategorySummary, type ProductSummary } from "@gym/shared";
+import { lineAmounts, productSchema, UNITS, type CategorySummary, type ProductSummary } from "@gym/shared";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ type FormState = {
   unit: string;
   price: string;
   vat: string;
+  excise: string;
+  hsCode: string;
   priceIncludesTax: boolean;
   trackStock: boolean;
   reorderLevel: string;
@@ -36,6 +38,8 @@ function initial(defaultVatBp: number, p?: ProductSummary): FormState {
     unit: p?.unit ?? "pcs",
     price: birrInput(p?.sellPrice),
     vat: String((p?.taxRateBp ?? defaultVatBp) / 100),
+    excise: p?.exciseRateBp ? String(p.exciseRateBp / 100) : "",
+    hsCode: p?.hsCode ?? "",
     priceIncludesTax: p?.priceIncludesTax ?? true,
     trackStock: p?.trackStock ?? true,
     reorderLevel: String(p?.reorderLevel ?? 0),
@@ -65,12 +69,8 @@ export function ProductForm({ product, readOnly }: { product?: ProductSummary; r
 
   const price = parseBirr(form.price);
   const vatBp = Math.round(Number(form.vat) * 100);
-  const preview =
-    price !== null && Number.isFinite(vatBp)
-      ? form.priceIncludesTax
-        ? { net: Math.round((price * 10_000) / (10_000 + vatBp)), gross: price }
-        : { net: price, gross: price + Math.round((price * vatBp) / 10_000) }
-      : null;
+  const exciseBp = Math.round(Number(form.excise || 0) * 100);
+  const preview = price !== null && Number.isFinite(vatBp) && Number.isFinite(exciseBp) ? lineAmounts(price, vatBp, form.priceIncludesTax, exciseBp) : null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -85,6 +85,8 @@ export function ProductForm({ product, readOnly }: { product?: ProductSummary; r
       unit: form.unit,
       sellPrice: price ?? 0,
       taxRateBp: vatBp,
+      exciseRateBp: exciseBp,
+      hsCode: form.hsCode,
       priceIncludesTax: form.priceIncludesTax,
       trackStock: form.trackStock,
       reorderLevel: Number(form.reorderLevel || 0),
@@ -143,11 +145,18 @@ export function ProductForm({ product, readOnly }: { product?: ProductSummary; r
             <Field label="VAT %" error={errors.vat ?? errors.taxRateBp}>
               {(p) => <Input {...p} inputMode="decimal" value={form.vat} onChange={(e) => set("vat", e.target.value.replace(/[^\d.]/g, ""))} className="tabular" />}
             </Field>
+            <Field label="Excise %" error={errors.exciseRateBp} hint="Leave empty if there is none">
+              {(p) => <Input {...p} inputMode="decimal" value={form.excise} onChange={(e) => set("excise", e.target.value.replace(/[^\d.]/g, ""))} className="tabular" />}
+            </Field>
+            <Field label="HS code" error={errors.hsCode} hint="Customs code, printed on fiscal invoices">
+              {(p) => <Input {...p} value={form.hsCode} onChange={(e) => set("hsCode", e.target.value)} className="font-mono" />}
+            </Field>
           </div>
-          <Toggle checked={form.priceIncludesTax} onChange={(v) => set("priceIncludesTax", v)} label="Price includes VAT" description="Most shelf prices in Ethiopia already include VAT." />
-          {preview && vatBp > 0 && (
+          <Toggle checked={form.priceIncludesTax} onChange={(v) => set("priceIncludesTax", v)} label="Price includes tax" description="Most shelf prices in Ethiopia already include VAT and any excise." />
+          {preview && vatBp + exciseBp > 0 && (
             <p className="rounded-xl bg-neutral-50 px-3 py-2 text-[13px] text-hint">
-              Customer pays <span className="font-medium text-text">{money(preview.gross)}</span> · before VAT {money(preview.net)} · VAT {money(preview.gross - preview.net)}
+              Customer pays <span className="font-medium text-text">{money(preview.total)}</span> · before VAT {money(preview.net)} · VAT {money(preview.tax)}
+              {preview.excise > 0 && <> · excise {money(preview.excise)}</>}
             </p>
           )}
 

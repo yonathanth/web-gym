@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { refundShare, type ApprovalInput, type RefundInput, type SaleDetail, type VoidInput } from "@gym/shared";
+import { refundSettlement, refundShare, type ApprovalInput, type RefundInput, type SaleDetail, type SaleLineDetail, type VoidInput } from "@gym/shared";
 import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { ApprovalFields, needsApproval, PaymentEditor, rowsTotal, toPayments, type PaymentRow } from "@/components/finance/finance-ui";
@@ -15,13 +15,15 @@ import { birrInput, money } from "@/lib/money";
 
 const EMPTY_APPROVAL: ApprovalInput = { email: "", password: "", code: "" };
 
-function useSaleAction<T>(sale: SaleDetail, path: string, onClose: () => void) {
+export function useSaleAction<T>(sale: SaleDetail, path: string, onClose: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: T) => api<SaleDetail>(`/sales/${sale.id}/${path}`, { method: "POST", body }),
     onSuccess: (updated) => {
       client.setQueryData(["sales", sale.id], updated);
       void client.invalidateQueries({ queryKey: ["sales", "list"] });
+      void client.invalidateQueries({ queryKey: ["sales", "credit"] });
+      void client.invalidateQueries({ queryKey: ["dashboard"] });
       void client.invalidateQueries({ queryKey: ["drawers"] });
       void client.invalidateQueries({ queryKey: ["finance"] });
       onClose();
@@ -35,30 +37,33 @@ function askApproval(error: unknown, current: ApprovalInput | null, set: (a: App
 
 const cleanApproval = (a: ApprovalInput): ApprovalInput => ({ email: a.email, password: a.password, ...(a.code ? { code: a.code } : {}) });
 
+const refundTotal = (l: SaleLineDetail, quantity: number) => refundShare({ quantity: l.quantity, net: l.net + l.charged.net, tax: l.tax + l.charged.tax }, l.refundedQuantity, quantity).total;
+
 export function RefundDialog({ sale, onClose }: { sale: SaleDetail; onClose: () => void }) {
   const lines = sale.lines.filter((l) => l.refundedQuantity < l.quantity);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [restock, setRestock] = useState<Record<string, boolean>>({});
   const [reason, setReason] = useState("");
-  const [rows, setRows] = useState<PaymentRow[]>([{ method: sale.payments[0]?.method ?? "cash", amount: "", reference: "" }]);
+  const [rows, setRows] = useState<PaymentRow[]>([{ method: sale.payments[0]?.method ?? sale.receipts[0]?.payments[0]?.method ?? "cash", amount: "", reference: "" }]);
   const [approval, setApproval] = useState<ApprovalInput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refund = useSaleAction<RefundInput>(sale, "refund", onClose);
 
-  const total = lines.reduce((a, l) => a + (qty[l.id] ? refundShare(l, l.refundedQuantity, qty[l.id]!).total : 0), 0);
+  const total = lines.reduce((a, l) => a + (qty[l.id] ? refundTotal(l, qty[l.id]!) : 0), 0);
+  const { fromDebt, payBack, withheld } = refundSettlement(sale.balance, total);
   const setLineQty = (id: string, n: number) => {
     const next = { ...qty, [id]: n };
     setQty(next);
-    const t = lines.reduce((a, l) => a + (next[l.id] ? refundShare(l, l.refundedQuantity, next[l.id]!).total : 0), 0);
-    setRows((rs) => (rs.length === 1 ? [{ ...rs[0]!, amount: t ? birrInput(t) : "" }] : rs));
+    const t = lines.reduce((a, l) => a + (next[l.id] ? refundTotal(l, next[l.id]!) : 0), 0);
+    const back = refundSettlement(sale.balance, t).payBack;
+    setRows((rs) => (rs.length === 1 ? [{ ...rs[0]!, amount: back ? birrInput(back) : "" }] : rs));
   };
 
-
   const submit = () => {
-    const payments = toPayments(rows);
+    const payments = payBack ? toPayments(rows) : [];
     const picked = lines.filter((l) => qty[l.id]);
     if (!picked.length) return setError("Pick what is being refunded");
-    if (!payments || rowsTotal(rows) !== total) return setError(`Payments back must add up to ${money(total)}`);
+    if (!payments || (payBack > 0 && rowsTotal(rows) !== payBack)) return setError(`Payments back must add up to ${money(payBack)}`);
     if (reason.trim().length < 5) return setError("Give a reason of at least 5 characters");
     setError(null);
     refund.mutate({
@@ -121,7 +126,9 @@ export function RefundDialog({ sale, onClose }: { sale: SaleDetail; onClose: () 
             );
           })}
         </ul>
-        {total > 0 && <PaymentEditor rows={rows} onChange={setRows} total={total} label="Pay back with" />}
+        {fromDebt > 0 && <Alert>{money(fromDebt)} comes off what the customer still owes{payBack ? "" : ", so no money is paid back"}.</Alert>}
+        {withheld > 0 && <Alert>{money(withheld)} was withheld as tax and never reached you, so it isn&apos;t paid back.</Alert>}
+        {payBack > 0 && <PaymentEditor rows={rows} onChange={setRows} total={payBack} label="Pay back with" />}
         <Field label="Reason" required>
           {(p) => <Textarea {...p} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>

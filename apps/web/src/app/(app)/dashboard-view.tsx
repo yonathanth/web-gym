@@ -32,10 +32,10 @@ export function DashboardView() {
 
   if (dash.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
   if (!dash.data) return <Alert tone="danger">{(dash.error as ApiError | null)?.message ?? "Could not load the dashboard."}</Alert>;
-  const { money: m, members, stock, cash, fiscal, system } = dash.data;
+  const { money: m, members, stock, cash, fiscal, receivables, system } = dash.data;
   const analytics = can("analytics.view");
 
-  if (!m && !members && !stock && !cash && !system && !can("sales.create")) {
+  if (!m && !members && !stock && !cash && !receivables && !system && !can("sales.create")) {
     return <EmptyState title="Nothing to show yet" body="Your role doesn't include any dashboard figures. Use the menu to get to your work." />;
   }
 
@@ -63,6 +63,12 @@ export function DashboardView() {
       {cash && cash.unclosedPastDays > 0 && (
         <Alert tone="warning" title={`${cash.unclosedPastDays} past day${cash.unclosedPastDays === 1 ? " is" : "s are"} not closed`}>
           Close them in <Link href="/finance" className="font-medium underline">Finance</Link> so they are locked.
+        </Alert>
+      )}
+
+      {receivables && receivables.overdueCount > 0 && (
+        <Alert tone="warning" title={`${money(receivables.overdue)} is overdue`}>
+          {receivables.overdueCount} credit sale{receivables.overdueCount === 1 ? "" : "s"} should have been paid by now. See <Link href="/finance/credit" className="font-medium underline">Owed to us</Link>.
         </Alert>
       )}
 
@@ -113,6 +119,13 @@ export function DashboardView() {
       )}
 
       <DeskSection />
+
+      {receivables && receivables.count > 0 && (
+        <Card>
+          <CardHeader title="Owed to us" description={`${receivables.count} credit sale${receivables.count === 1 ? "" : "s"} not fully paid`} aside={<MoreLink href="/finance/credit">See who owes</MoreLink>} />
+          <p className="tabular text-2xl font-bold tracking-tight">{money(receivables.total)}</p>
+        </Card>
+      )}
 
       {(members || stock || cash) && (
         <div className="grid gap-6 xl:grid-cols-3">

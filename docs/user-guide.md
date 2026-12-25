@@ -23,11 +23,23 @@ What you see depends on your role. If a page says "You don't have access to this
 1. Search or scan products, click day passes, or pick a pending membership. A sale can mix all three.
 2. Add the member if there is one (optional for retail and passes).
 3. Click **Charge**, choose how they paid, then **Complete sale**.
-   - Pick the method: cash, telebirr, CBE Birr, bank or card. If they pay part one way and part another, use **Split payment**. The amounts must add up to the total exactly; a sale can't be recorded part-paid.
+   - Pick the method: cash, telebirr, CBE Birr, bank or card. If they pay part one way and part another, use **Split payment**. The amounts must add up to the total exactly; a sale can't be recorded part-paid unless it is sold on credit (see below).
    - For non-cash payments you can type the transaction number from their phone or slip. It's optional, but it makes it easy to match the payment against the statement later.
 4. Print or open the receipt if they want one. Day pass codes are on the receipt.
 
-Discounts need permission and a reason.
+Discounts need permission and a reason. Promotions apply by themselves; if the customer has a coupon, type the code in the cart and click **Apply**. One promotion or coupon applies per sale.
+
+### Selling to a company
+
+1. In the cart, choose **Company** and pick it by name or TIN. A manager adds new companies under **Companies**.
+2. If the company keeps back withholding tax, turn on **Company withholds tax** when charging and check the rate. The payments must then add up to the rest.
+3. To be paid later, choose **Pay later** and the due date (needs permission, and a member or company on the sale). Memberships in the sale start right away.
+
+When the money arrives, open the sale and click **Take payment**. Part payments are fine. **Finance, Owed to us** lists everyone who still owes.
+
+### Charging more afterwards
+
+If an item was priced too low, open the sale and click **Charge more**. This makes a debit note; the original sale never changes.
 
 The **Sales** page shows your own sales from today, so you can reprint a receipt. Managers and accountants see every sale.
 
@@ -35,7 +47,7 @@ The **Sales** page shows your own sales from today, so you can reprint a receipt
 
 1. **Members:** add the person (name and phone at least).
 2. On the member's page, add a membership on a plan (and the other people for a group plan). It waits as "Waiting for payment".
-3. Sell it at the **Point of sale**. It becomes active when paid. If paid after the planned start date, it starts today.
+3. Sell it at the **Point of sale**. It becomes active when paid. If paid after the planned start date, it starts today. A membership sold on credit becomes active at once.
 
 ### Check-in
 
@@ -47,17 +59,19 @@ Only if the owner has turned it on in **Settings, Features**. Open **Check-in** 
 2. Use **Refund** for some or all items, or **Void** to cancel a sale made today.
 3. Give a reason.
 
-Above the approval limit, a manager types their own email and password on your screen to approve. Refunded products can go back into stock; refunded memberships and unused passes are cancelled.
+Above the approval limit, a manager types their own email and password on your screen to approve. If the customer still owes money on the sale, the refund first reduces what they owe. A sale with later payments, extra charges or withheld tax can't be voided; refund it instead. Refunded products can go back into stock; refunded memberships and unused passes are cancelled.
 
 ### End of shift
 
 1. In **Point of sale**, click **Close drawer**.
 2. Count every note and coin and enter the total.
 3. The system shows whether the drawer is balanced, over or short. You may not see the expected amount before you count; that's deliberate.
+4. Click **Z report** to print the totals for the shift.
 
 ## Managers
 
-- **Finance, Cash drawers:** see every drawer; put cash in or take it out (bank deposits, change), and force-close a drawer someone forgot, with a reason.
+- **Finance, Cash drawers:** see every drawer; put cash in or take it out (bank deposits, change), and force-close a drawer someone forgot, with a reason. Print an **X report** while a drawer is open or a **Z report** once it is closed.
+- **Promotions:** set discounts by percentage or amount, with dates, a minimum spend, an optional coupon code and a limit on uses.
 - **Finance, Expenses:** record expenses. Mistakes are fixed with a reversal, not by editing.
 - **Finance, Days:** at the end of the day, after every drawer is closed, open the day and click **Close day**. A closed day is locked for good: nothing more can be sold, refunded or spent on it, so check the figures first.
 - **Inventory:** receive stock from suppliers, adjust for damage or loss (with a reason), and run stock counts.
@@ -85,4 +99,4 @@ Above the approval limit, a manager types their own email and password on your s
 - Never write passwords on the desk or share accounts.
 - Keep the USB backup drive plugged in overnight, and take it off-site once a week as agreed with the owner.
 - Receipts from this system are not fiscal receipts until the fiscal integration is live. Follow the gym's current fiscal procedure.
-- Once it is live, **Finance, Fiscal receipts** shows every invoice, credit note and cancellation. Selling never waits for the internet; waiting receipts are sent when it returns. **Refused** means the provider said no: fix the cause, then **Send again**. **Check needed** means the reply was lost: look the sale up in the provider's system first, then either **Enter IRN** or **Send again**.
+- Once it is live, **Finance, Fiscal receipts** shows every invoice, payment receipt, credit note, debit note, withholding receipt and cancellation. Selling never waits for the internet; waiting receipts are sent when it returns. **Refused** means the provider said no: fix the cause, then **Send again**. **Check needed** means the reply was lost: look the sale up in the provider's system first, then either **Enter IRN** or **Send again**.

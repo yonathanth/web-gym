@@ -18,6 +18,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     environment: "node",
     globalSetup: ["test/global-setup.ts"],
+    setupFiles: ["test/fresh-database.ts"],
     fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 60_000,

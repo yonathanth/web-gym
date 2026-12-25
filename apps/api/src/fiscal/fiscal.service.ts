@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
-import { formatRefundNumber, formatSaleNumber, type fiscalConfirmSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
+import { formatDebitNoteNumber, formatRefundNumber, formatSaleNumber, formatSaleReceiptNumber, formatWithholdingNumber, type fiscalConfirmSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
 import { PinoLogger } from "nestjs-pino";
 import QRCode from "qrcode";
 import type { z } from "zod";
@@ -7,14 +7,17 @@ import { AuditService } from "../audit/audit.service.js";
 import { ENV } from "../config/config.module.js";
 import type { Env } from "../config/env.js";
 import { Prisma, type FiscalDocument } from "../generated/prisma/client.js";
+import { isoDate } from "../members/status.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { FISCAL_PROVIDER, FiscalRejected, FiscalUnavailable, type FiscalLine, type FiscalPayload, type FiscalProvider, type FiscalResult } from "./fiscal.provider.js";
+import { FISCAL_PROVIDER, FiscalRejected, FiscalUnavailable, type FiscalBuyer, type FiscalLine, type FiscalPayload, type FiscalProvider, type FiscalResult } from "./fiscal.provider.js";
 
 type Tx = Prisma.TransactionClient;
 
 const TICK_MS = 2_000;
 const BATCH = 20;
 const SUBMIT_TIMEOUT_MS = 30_000;
+const RRN_CHECK_MS = 30_000;
+const RRN_GIVE_UP_MS = 7 * 86_400_000;
 const LOCK_MS = 120_000;
 const BACKOFF_SECONDS = [15, 30, 60, 120, 300, 900];
 
@@ -34,7 +37,9 @@ const saleSelect = {
   id: true,
   number: true,
   createdAt: true,
+  dueDate: true,
   member: { select: { fullName: true } },
+  company: true,
   lines: {
     orderBy: { lineNo: "asc" },
     include: { product: { select: { sku: true } }, membership: { select: { planId: true } } },
@@ -49,7 +54,17 @@ function itemCode(l: SaleRow["lines"][number]): string {
   return `PASS-${l.passProductId}`;
 }
 
-const describe = (l: SaleRow["lines"][number]) => ({ lineNo: l.lineNo, code: itemCode(l), name: l.description, kind: l.kind, taxRateBp: l.taxRateBp });
+const describe = (l: SaleRow["lines"][number]) => ({ lineNo: l.lineNo, code: itemCode(l), name: l.description, kind: l.kind, taxRateBp: l.taxRateBp, exciseRateBp: l.exciseRateBp, hsCode: l.hsCode });
+
+function buyerOf(sale: SaleRow): FiscalBuyer | null {
+  if (sale.company) {
+    const { name, tin, vatNumber, phone, email, region, city, address } = sale.company;
+    return { type: "company", name, tin, vatNumber, phone, email, region, city, address };
+  }
+  return sale.member ? { type: "person", name: sale.member.fullName } : null;
+}
+
+type Links = { refundId?: string; debitNoteId?: string; receiptId?: string; withholdingId?: string };
 
 @Injectable()
 export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -88,15 +103,18 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
       kind: "invoice",
       reference: formatSaleNumber(sale.number),
       saleId,
+      needsRrn: sale.payments.length > 0,
       payload: {
         at: sale.createdAt.toISOString(),
-        buyer: sale.member ? { name: sale.member.fullName } : null,
-        lines: sale.lines.map((l): FiscalLine => ({ ...describe(l), quantity: l.quantity, net: l.net, tax: l.tax, total: l.total })),
+        buyer: buyerOf(sale),
+        lines: sale.lines.map((l): FiscalLine => ({ ...describe(l), quantity: l.quantity, net: l.net, excise: l.excise, tax: l.tax, total: l.total })),
         net: sale.total - sale.tax,
         tax: sale.tax,
         total: sale.total,
         payments: sale.payments,
         reason: null,
+        dueDate: sale.dueDate ? isoDate(sale.dueDate) : null,
+        withholding: null,
       },
     });
   }
@@ -107,9 +125,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
       where: { id: refundId },
       include: { lines: true, payments: { select: { method: true, amount: true } }, sale: { select: saleSelect } },
     });
-    // Sales made before fiscal receipts were switched on have no invoice to correct.
-    const invoice = await tx.fiscalDocument.findFirst({ where: { saleId: refund.saleId, kind: "invoice" }, select: { provider: true } });
-    if (invoice?.provider !== this.provider.name) return;
+    if (!(await this.hasInvoice(tx, refund.saleId))) return;
     const lines = new Map(refund.sale.lines.map((l) => [l.id, l]));
     await this.enqueue(tx, {
       kind: refund.kind === "void" ? "cancellation" : "credit_note",
@@ -118,18 +134,75 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
       refundId,
       payload: {
         at: refund.createdAt.toISOString(),
-        buyer: refund.sale.member ? { name: refund.sale.member.fullName } : null,
-        lines: refund.lines.map((r): FiscalLine => ({ ...describe(lines.get(r.saleLineId)!), quantity: r.quantity, net: r.net, tax: r.tax, total: r.total })),
+        buyer: buyerOf(refund.sale),
+        lines: refund.lines.map((r): FiscalLine => ({ ...describe(lines.get(r.saleLineId)!), quantity: r.quantity, net: r.net, excise: 0, tax: r.tax, total: r.total })),
         net: refund.net,
         tax: refund.tax,
         total: refund.total,
         payments: refund.payments.map((p) => ({ method: p.method, amount: -p.amount })),
         reason: refund.reason,
+        dueDate: null,
+        withholding: null,
       },
     });
   }
 
-  private async enqueue(tx: Tx, doc: { kind: FiscalDocument["kind"]; reference: string; saleId: string; refundId?: string; payload: FiscalPayload }) {
+  // Sales made before fiscal receipts were switched on have no invoice to refer to.
+  private async hasInvoice(tx: Tx, saleId: string) {
+    const invoice = await tx.fiscalDocument.findFirst({ where: { saleId, kind: "invoice" }, select: { provider: true } });
+    return !!this.provider && invoice?.provider === this.provider.name;
+  }
+
+  async enqueueDebitNote(tx: Tx, debitNoteId: string): Promise<void> {
+    const note = await tx.debitNote.findUniqueOrThrow({ where: { id: debitNoteId }, include: { lines: true, payments: { select: { method: true, amount: true } }, sale: { select: saleSelect } } });
+    if (!(await this.hasInvoice(tx, note.saleId))) return;
+    const lines = new Map(note.sale.lines.map((l) => [l.id, l]));
+    await this.enqueue(tx, {
+      kind: "debit_note",
+      reference: formatDebitNoteNumber(note.number),
+      saleId: note.saleId,
+      debitNoteId,
+      payload: {
+        at: note.createdAt.toISOString(),
+        buyer: buyerOf(note.sale),
+        lines: note.lines.map((d): FiscalLine => ({ ...describe(lines.get(d.saleLineId)!), quantity: d.quantity, net: d.net, excise: 0, tax: d.tax, total: d.total })),
+        net: note.net,
+        tax: note.tax,
+        total: note.total,
+        payments: note.payments,
+        reason: note.reason,
+        dueDate: null,
+        withholding: null,
+      },
+    });
+  }
+
+  async enqueueReceipt(tx: Tx, receiptId: string): Promise<void> {
+    const receipt = await tx.saleReceipt.findUniqueOrThrow({ where: { id: receiptId }, include: { payments: { select: { method: true, amount: true } }, sale: { select: saleSelect } } });
+    if (!(await this.hasInvoice(tx, receipt.saleId))) return;
+    await this.enqueue(tx, {
+      kind: "receipt",
+      reference: formatSaleReceiptNumber(receipt.number),
+      saleId: receipt.saleId,
+      receiptId,
+      needsRrn: true,
+      payload: { at: receipt.createdAt.toISOString(), buyer: buyerOf(receipt.sale), lines: [], net: 0, tax: 0, total: receipt.total, payments: receipt.payments, reason: null, dueDate: null, withholding: null },
+    });
+  }
+
+  async enqueueWithholding(tx: Tx, saleId: string): Promise<void> {
+    if (!(await this.hasInvoice(tx, saleId))) return;
+    const w = await tx.withholding.findUniqueOrThrow({ where: { saleId }, include: { sale: { select: saleSelect } } });
+    await this.enqueue(tx, {
+      kind: "withholding",
+      reference: formatWithholdingNumber(w.number),
+      saleId,
+      withholdingId: w.id,
+      payload: { at: w.createdAt.toISOString(), buyer: buyerOf(w.sale), lines: [], net: 0, tax: 0, total: w.amount, payments: [], reason: null, dueDate: null, withholding: { base: w.base, rateBp: w.rateBp, amount: w.amount } },
+    });
+  }
+
+  private async enqueue(tx: Tx, doc: { kind: FiscalDocument["kind"]; reference: string; saleId: string; needsRrn?: boolean; payload: FiscalPayload } & Links) {
     await tx.fiscalDocument.create({
       data: { ...doc, payload: doc.payload as Prisma.InputJsonValue, total: doc.payload.total, provider: this.provider!.name, test: this.provider!.test },
     });
@@ -154,8 +227,22 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
         take: BATCH,
       });
       for (const doc of due) await this.send(doc);
+      await this.collectRrns();
     } finally {
       this.running = false;
+    }
+  }
+
+  private async collectRrns() {
+    const waiting = await this.prisma.fiscalDocument.findMany({
+      where: { provider: this.provider!.name, state: "issued", needsRrn: true, rrn: null, nextAttemptAt: { lte: new Date() }, issuedAt: { gt: later(-RRN_GIVE_UP_MS) } },
+      orderBy: { nextAttemptAt: "asc" },
+      take: BATCH,
+    });
+    for (const doc of waiting) {
+      const found = await withTimeout(this.provider!.find(doc.reference)).catch(() => null);
+      const rrn = found && typeof found === "object" ? found.rrn : null;
+      await this.prisma.fiscalDocument.updateMany({ where: { id: doc.id, rrn: null }, data: rrn ? { rrn } : { nextAttemptAt: later(RRN_CHECK_MS) } });
     }
   }
 
@@ -203,7 +290,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.fiscalDocument.updateMany({
         where: { id: doc.id, state: "sending" },
-        data: { ...result, state: "issued", issuedAt: new Date(), lockedUntil: null, lastError: null },
+        data: { ...result, state: "issued", issuedAt: new Date(), nextAttemptAt: later(RRN_CHECK_MS), lockedUntil: null, lastError: null },
       });
       if (count) await this.audit.record({ action: "fiscal.issued", entityType: "fiscal_document", entityId: doc.id, actorId: null, after: { kind: doc.kind, reference: doc.reference, irn: result.irn, test: doc.test } }, tx);
     });
@@ -310,6 +397,7 @@ export async function toFiscalInfo(d: FiscalDocument | null | undefined): Promis
     test: d.test,
     irn: d.irn,
     rrn: d.rrn,
+    rrnPending: d.state === "issued" && d.needsRrn && !d.rrn,
     qrDataUrl: d.qr ? await QRCode.toDataURL(d.qr, { errorCorrectionLevel: "M", margin: 1, width: 240 }) : null,
     issuedAt: d.issuedAt?.toISOString() ?? null,
   };

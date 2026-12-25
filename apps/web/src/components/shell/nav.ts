@@ -1,7 +1,9 @@
 import type { Permission } from "@gym/shared";
 import {
+  BadgePercent,
   BarChart3,
   Boxes,
+  Building2,
   CreditCard,
   KeyRound,
   Receipt,
@@ -35,15 +37,17 @@ export const NAV: NavGroup[] = [
     label: "Manage",
     items: [
       { href: "/members", label: "Members", icon: Users, ready: true, anyOf: ["members.view"] },
+      { href: "/companies", label: "Companies", icon: Building2, ready: true, anyOf: ["members.view"] },
       { href: "/memberships", label: "Memberships", icon: CreditCard, ready: true, anyOf: ["members.view", "catalog.view"] },
       { href: "/passes", label: "Day passes", icon: Ticket, ready: true, anyOf: ["catalog.view", "checkin.operate"] },
+      { href: "/promotions", label: "Promotions", icon: BadgePercent, ready: true, anyOf: ["catalog.view"] },
       { href: "/inventory", label: "Inventory", icon: Boxes, ready: true, anyOf: ["inventory.view", "catalog.view"] },
     ],
   },
   {
     label: "Money",
     items: [
-      { href: "/finance", label: "Finance", icon: Wallet, ready: true, anyOf: ["finance.view", "cash.view", "cash.manage", "expenses.manage", "fiscal.manage"] },
+      { href: "/finance", label: "Finance", icon: Wallet, ready: true, anyOf: ["finance.view", "cash.view", "cash.manage", "expenses.manage", "sales.credit", "fiscal.manage"] },
       { href: "/analytics", label: "Analytics", icon: BarChart3, ready: true, anyOf: ["analytics.view"] },
     ],
   },

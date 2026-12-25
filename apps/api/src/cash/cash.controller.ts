@@ -1,16 +1,26 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { cashMovementSchema, closeDrawerSchema, forceCloseDrawerSchema, openDrawerSchema, type DrawerDetail, type DrawerSummary } from "@gym/shared";
+import { cashMovementSchema, closeDrawerSchema, forceCloseDrawerSchema, openDrawerSchema, type DrawerDetail, type DrawerReport, type DrawerSummary } from "@gym/shared";
 import { z } from "zod";
 import type { AuthContext } from "../auth/auth.types.js";
 import { CurrentAuth, RequireAnyPermission, RequirePermission } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { CashService } from "./cash.service.js";
+import { DrawerReportService } from "./drawer-report.service.js";
 
 const listQuery = z.object({ from: z.iso.date().optional(), to: z.iso.date().optional(), status: z.enum(["open", "closed"]).optional() });
 
 @Controller("drawers")
 export class CashController {
-  constructor(private readonly cash: CashService) {}
+  constructor(
+    private readonly cash: CashService,
+    private readonly reports: DrawerReportService,
+  ) {}
+
+  @RequireAnyPermission("cash.operate", "cash.view", "cash.manage")
+  @Get(":id/report")
+  report(@Param("id", ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext): Promise<DrawerReport> {
+    return this.reports.report(id, auth);
+  }
 
   @RequireAnyPermission("cash.operate", "sales.create")
   @Get("mine")

@@ -97,6 +97,14 @@ export const productSchema = z.object({
   unit: z.enum(UNITS).default("pcs"),
   sellPrice: santim,
   taxRateBp: z.number().int().min(0).max(5000).optional(),
+  exciseRateBp: z.number().int().min(0).max(50_000).default(0),
+  hsCode: z
+    .string()
+    .trim()
+    .regex(/^([0-9.]{4,14})?$/, "HS code: 4 to 14 digits")
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
   priceIncludesTax: z.boolean().default(true),
   trackStock: z.boolean().default(true),
   reorderLevel: z.number().int().min(0).max(MAX_QUANTITY).default(0),
@@ -185,6 +193,8 @@ export type ProductSummary = {
   unit: string;
   sellPrice: number;
   taxRateBp: number;
+  exciseRateBp: number;
+  hsCode: string | null;
   priceIncludesTax: boolean;
   trackStock: boolean;
   reorderLevel: number;

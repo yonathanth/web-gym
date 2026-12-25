@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FiscalInfo } from "./fiscal.js";
 import { MAX_PRICE_SANTIM } from "./inventory.js";
+import type { PromotionOffer } from "./promotions.js";
 
 export const PAYMENT_METHODS = {
   cash: "Cash",
@@ -55,6 +56,9 @@ export type PaymentInput = z.input<typeof paymentSchema>;
 
 const discount = santim.default(0);
 
+export const DEFAULT_WITHHOLDING_BP = 300;
+const withholdingRateBp = z.number().int().min(1).max(5_000).nullable().optional();
+
 export const saleLineSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("product"), productId: z.uuid(), quantity: z.number().int().min(1).max(MAX_SALE_LINE_QUANTITY), discount }),
   z.object({ kind: z.literal("membership"), membershipId: z.uuid(), discount }),
@@ -82,6 +86,10 @@ export const createSaleSchema = z
     discountReason: optionalText(200),
     payments: z.array(paymentSchema).max(5).default([]),
     cashTendered: santim.optional(),
+    companyId: z.uuid().nullable().optional(),
+    credit: z.object({ dueDate: isoDate }).nullable().optional(),
+    withholdingRateBp,
+    promotion: z.object({ id: z.uuid(), code: z.string().trim().toUpperCase().max(30).nullable().default(null) }).nullable().optional(),
     note: optionalText(300),
   })
   .refine((s) => (s.discount === 0 && s.lines.every((l) => l.discount === 0)) || !!s.discountReason, { message: "Give a reason for the discount", path: ["discountReason"] })
@@ -93,6 +101,23 @@ export const createSaleSchema = z
     { message: "A membership can only be in the cart once", path: ["lines"] },
   );
 export type CreateSaleInput = z.input<typeof createSaleSchema>;
+
+export const salePaymentSchema = z
+  .object({ clientRef: z.uuid(), payments: z.array(paymentSchema).max(5).default([]), withholdingRateBp })
+  .refine((p) => p.payments.length > 0 || !!p.withholdingRateBp, { message: "Enter a payment", path: ["payments"] });
+export type SalePaymentInput = z.input<typeof salePaymentSchema>;
+
+export const debitNoteSchema = z.object({
+  clientRef: z.uuid(),
+  reason,
+  lines: z
+    .array(z.object({ saleLineId: z.uuid(), quantity: z.number().int().min(1).max(MAX_SALE_LINE_QUANTITY), unitAmount: positiveSantim }))
+    .min(1, "Pick what to charge for")
+    .max(100)
+    .refine((lines) => new Set(lines.map((l) => l.saleLineId)).size === lines.length, "Each line can appear only once"),
+  payments: z.array(paymentSchema).max(5).default([]),
+});
+export type DebitNoteInput = z.input<typeof debitNoteSchema>;
 
 export const refundSchema = z.object({
   lines: z
@@ -151,13 +176,28 @@ export const closeDaySchema = z.object({ note: optionalText(300) });
 
 export type LineAmounts = { net: number; tax: number; total: number };
 
-export function lineAmounts(gross: number, taxRateBp: number, priceIncludesTax: boolean): LineAmounts {
+// VAT is charged on the price including excise, so excise is part of net.
+export function lineAmounts(gross: number, taxRateBp: number, priceIncludesTax: boolean, exciseRateBp = 0): LineAmounts & { excise: number } {
   if (priceIncludesTax) {
     const tax = Math.round((gross * taxRateBp) / (10_000 + taxRateBp));
-    return { net: gross - tax, tax, total: gross };
+    const net = gross - tax;
+    return { net, excise: Math.round((net * exciseRateBp) / (10_000 + exciseRateBp)), tax, total: gross };
   }
-  const tax = Math.round((gross * taxRateBp) / 10_000);
-  return { net: gross, tax, total: gross + tax };
+  const excise = Math.round((gross * exciseRateBp) / 10_000);
+  const net = gross + excise;
+  const tax = Math.round((net * taxRateBp) / 10_000);
+  return { net, excise, tax, total: net + tax };
+}
+
+export const withheldAmount = (net: number, rateBp: number) => Math.round((net * rateBp) / 10_000);
+
+export type SaleBalance = { charged: number; received: number; withheld: number; outstanding: number };
+
+// A refund first clears what is still owed, then pays money back. Anything beyond the money received was withheld tax.
+export function refundSettlement(balance: SaleBalance, total: number): { fromDebt: number; payBack: number; withheld: number } {
+  const fromDebt = Math.min(total, balance.outstanding);
+  const payBack = Math.min(total - fromDebt, balance.received);
+  return { fromDebt, payBack, withheld: total - fromDebt - payBack };
 }
 
 export function allocate(amount: number, weights: number[]): number[] {
@@ -175,8 +215,8 @@ export function allocate(amount: number, weights: number[]): number[] {
   return shares;
 }
 
-export type CartLinePricing = { unitPrice: number; quantity: number; discount: number; taxRateBp: number; priceIncludesTax: boolean };
-export type PricedLine = LineAmounts & { gross: number; discount: number };
+export type CartLinePricing = { unitPrice: number; quantity: number; discount: number; taxRateBp: number; priceIncludesTax: boolean; exciseRateBp?: number };
+export type PricedLine = LineAmounts & { excise: number; gross: number; discount: number };
 export type PricedCart = { lines: PricedLine[]; subtotal: number; discount: number; tax: number; total: number };
 
 export function priceCart(lines: CartLinePricing[], saleDiscount: number): PricedCart {
@@ -185,7 +225,7 @@ export function priceCart(lines: CartLinePricing[], saleDiscount: number): Price
   const priced = lines.map((l, i) => {
     const discount = l.discount + shares[i]!;
     const gross = l.unitPrice * l.quantity;
-    return { gross, discount, ...lineAmounts(gross - discount, l.taxRateBp, l.priceIncludesTax) };
+    return { gross, discount, ...lineAmounts(gross - discount, l.taxRateBp, l.priceIncludesTax, l.exciseRateBp) };
   });
   const sum = (k: keyof PricedLine) => priced.reduce((a, l) => a + l[k], 0);
   return { lines: priced, subtotal: sum("gross"), discount: sum("discount"), tax: sum("tax"), total: sum("total") };
@@ -211,6 +251,10 @@ export type SaleSummary = {
   refunded: number;
   status: SaleStatus;
   methods: PaymentMethod[];
+  company: { id: string; name: string; tin: string } | null;
+  credit: boolean;
+  dueDate: string | null;
+  balance: SaleBalance;
 };
 
 export type SaleLineDetail = {
@@ -225,6 +269,9 @@ export type SaleLineDetail = {
   net: number;
   tax: number;
   total: number;
+  excise: number;
+  exciseRateBp: number;
+  charged: LineAmounts;
   refundedQuantity: number;
   refundedAmount: number;
   productId: string | null;
@@ -248,7 +295,39 @@ export type RefundDetail = {
   fiscal: FiscalInfo | null;
 };
 
+export type DebitNoteDetail = {
+  id: string;
+  number: string;
+  at: string;
+  reason: string;
+  total: number;
+  tax: number;
+  by: PersonRef | null;
+  lines: { saleLineId: string; description: string; quantity: number; unitAmount: number; total: number }[];
+  payments: PaymentEntry[];
+  fiscal: FiscalInfo | null;
+};
+
+export type SaleReceiptDetail = { id: string; number: string; at: string; total: number; by: PersonRef | null; payments: PaymentEntry[]; fiscal: FiscalInfo | null };
+export type WithholdingDetail = { number: string; at: string; rateBp: number; base: number; amount: number; fiscal: FiscalInfo | null };
+
+export type CreditSaleEntry = {
+  id: string;
+  number: string;
+  date: string;
+  dueDate: string;
+  overdue: boolean;
+  customer: string;
+  phone: string | null;
+  total: number;
+  outstanding: number;
+};
+
 export type SaleDetail = SaleSummary & {
+  promotion: { name: string; discount: number } | null;
+  debitNotes: DebitNoteDetail[];
+  receipts: SaleReceiptDetail[];
+  withholding: WithholdingDetail | null;
   subtotal: number;
   discountReason: string | null;
   note: string | null;
@@ -264,10 +343,11 @@ export type SaleDetail = SaleSummary & {
 export type SalePage = { entries: SaleSummary[]; nextCursor: string | null };
 
 export type PosCatalog = {
-  products: { id: string; name: string; sku: string; barcode: string | null; category: string | null; unit: string; price: number; taxRateBp: number; priceIncludesTax: boolean; trackStock: boolean; onHand: number }[];
+  products: { id: string; name: string; sku: string; barcode: string | null; category: string | null; unit: string; price: number; taxRateBp: number; exciseRateBp: number; priceIncludesTax: boolean; trackStock: boolean; onHand: number }[];
   passes: { id: string; name: string; area: "gym" | "spa"; price: number; taxRateBp: number; priceIncludesTax: boolean; validityDays: number; entries: number }[];
   plans: { id: string; name: string; kind: "single" | "group"; maxMembers: number; price: number; taxRateBp: number; priceIncludesTax: boolean; durationLabel: string }[];
   approvalThreshold: number;
+  promotions: PromotionOffer[];
 };
 
 export type PendingMembership = {
@@ -312,6 +392,23 @@ export type CashMovementEntry = { id: string; type: "pay_in" | "pay_out"; amount
 
 export type DrawerDetail = DrawerSummary & { movements: CashMovementEntry[]; byMethod: Record<PaymentMethod, number> };
 
+export type DrawerReport = {
+  kind: "X" | "Z";
+  drawer: DrawerSummary;
+  sales: { count: number; discount: number; tax: number; total: number };
+  creditSales: { count: number; total: number };
+  refunds: { count: number; tax: number; total: number };
+  voids: { count: number; tax: number; total: number };
+  debitNotes: { count: number; tax: number; total: number };
+  creditCollected: { count: number; total: number };
+  net: number;
+  netTax: number;
+  vat: { rateBp: number; net: number; tax: number; total: number }[];
+  byMethod: Record<PaymentMethod, number>;
+  firstSale: string | null;
+  lastSale: string | null;
+};
+
 export type ExpenseEntry = {
   id: string;
   number: string;
@@ -335,6 +432,9 @@ export type DaySummary = {
   closed: { at: string; by: PersonRef | null; note: string | null } | null;
   sales: { count: number; subtotal: number; discount: number; tax: number; total: number };
   refunds: { count: number; tax: number; total: number };
+  debitNotes: { count: number; tax: number; total: number };
+  withheld: number;
+  creditChange: number;
   netSales: number;
   netTax: number;
   payments: Record<PaymentMethod, number>;
@@ -350,6 +450,9 @@ export type DayListEntry = { date: string; closed: boolean; closedAt: string | n
 const pad = (n: number, width = 6) => String(n).padStart(width, "0");
 export const formatSaleNumber = (n: number) => `S-${pad(n)}`;
 export const formatRefundNumber = (n: number) => `RF-${pad(n)}`;
+export const formatDebitNoteNumber = (n: number) => `DN-${pad(n)}`;
+export const formatSaleReceiptNumber = (n: number) => `PR-${pad(n)}`;
+export const formatWithholdingNumber = (n: number) => `WH-${pad(n)}`;
 export const formatDrawerNumber = (n: number) => `D-${pad(n, 5)}`;
 export const formatExpenseNumber = (n: number) => `EX-${pad(n)}`;
 

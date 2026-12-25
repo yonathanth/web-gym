@@ -19,4 +19,15 @@ export function FiscalBadge({ state, test }: { state: FiscalState; test: boolean
   );
 }
 
-export const fiscalInProgress = (f: FiscalInfo | null | undefined) => f?.state === "pending" || f?.state === "sending";
+export const fiscalInProgress = (f: FiscalInfo | null | undefined) => f?.state === "pending" || f?.state === "sending" || !!f?.rrnPending;
+
+export function FiscalLine({ label, fiscal }: { label: string; fiscal: FiscalInfo | null }) {
+  if (!fiscal) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-hint">
+      {label} <FiscalBadge state={fiscal.state} test={fiscal.test} />
+      {fiscal.rrn && <span className="font-mono text-xs break-all">RRN {fiscal.rrn}</span>}
+      {fiscal.rrnPending && <span className="text-xs text-warning">Waiting for the RRN</span>}
+    </div>
+  );
+}

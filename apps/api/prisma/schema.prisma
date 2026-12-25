@@ -57,6 +57,9 @@ model User {
   sales           Sale[]            @relation("SaleCashier")
   refunds         Refund[]          @relation("RefundBy")
   refundsApproved Refund[]          @relation("RefundApprovedBy")
+  debitNotes      DebitNote[]       @relation("DebitNoteBy")
+  saleReceipts    SaleReceipt[]     @relation("SaleReceiptBy")
+  withholdings    Withholding[]     @relation("WithholdingBy")
   cashMovements   CashMovement[]    @relation("CashMovementBy")
   expenses        Expense[]         @relation("ExpenseBy")
   daysClosed      BusinessDay[]     @relation("DayClosedBy")
@@ -220,6 +223,8 @@ model Product {
   sellPrice        Int              @map("sell_price")
   taxRateBp        Int              @default(1500) @map("tax_rate_bp")
   priceIncludesTax Boolean          @default(true) @map("price_includes_tax")
+  exciseRateBp     Int              @default(0) @map("excise_rate_bp")
+  hsCode           String?          @map("hs_code")
   trackStock       Boolean          @default(true) @map("track_stock")
   reorderLevel     Int              @default(0) @map("reorder_level")
   onHand           Int              @default(0) @map("on_hand")
@@ -558,6 +563,8 @@ model CashSession {
   refunds      Refund[]
   movements    CashMovement[]
   expenses     Expense[]
+  debitNotes   DebitNote[]
+  receipts     SaleReceipt[]
 
   @@index([userId, closedAt])
   @@index([businessDate])
@@ -565,59 +572,75 @@ model CashSession {
 }
 
 model Sale {
-  id             String      @id @default(uuid(7)) @db.Uuid
-  number         Int         @unique @default(autoincrement())
-  clientRef      String      @unique @map("client_ref") @db.Uuid
-  businessDate   DateTime    @map("business_date") @db.Date
-  cashierId      String      @map("cashier_id") @db.Uuid
-  sessionId      String      @map("session_id") @db.Uuid
-  memberId       String?     @map("member_id") @db.Uuid
-  subtotal       Int
-  discount       Int
-  tax            Int
-  total          Int
-  discountReason String?     @map("discount_reason")
-  note           String?
-  cashTendered   Int?        @map("cash_tendered")
-  change         Int?
-  createdAt      DateTime    @default(now()) @map("created_at")
-  cashier        User        @relation("SaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
-  session        CashSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  member         Member?     @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  lines          SaleLine[]
-  payments       Payment[]
-  refunds        Refund[]
-  fiscal         FiscalDocument[]
+  id                String           @id @default(uuid(7)) @db.Uuid
+  number            Int              @unique @default(autoincrement())
+  clientRef         String           @unique @map("client_ref") @db.Uuid
+  businessDate      DateTime         @map("business_date") @db.Date
+  cashierId         String           @map("cashier_id") @db.Uuid
+  sessionId         String           @map("session_id") @db.Uuid
+  memberId          String?          @map("member_id") @db.Uuid
+  subtotal          Int
+  discount          Int
+  tax               Int
+  total             Int
+  discountReason    String?          @map("discount_reason")
+  note              String?
+  cashTendered      Int?             @map("cash_tendered")
+  change            Int?
+  companyId         String?          @map("company_id") @db.Uuid
+  credit            Boolean          @default(false)
+  dueDate           DateTime?        @map("due_date") @db.Date
+  promotionId       String?          @map("promotion_id") @db.Uuid
+  promotionDiscount Int              @default(0) @map("promotion_discount")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  company           Company?         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  promotion         Promotion?       @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+  debitNotes        DebitNote[]
+  receipts          SaleReceipt[]
+  withholding       Withholding?
+  cashier           User             @relation("SaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  session           CashSession      @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  member            Member?          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  lines             SaleLine[]
+  payments          Payment[]
+  refunds           Refund[]
+  fiscal            FiscalDocument[]
 
   @@index([businessDate])
   @@index([cashierId, createdAt])
   @@index([memberId])
   @@index([sessionId])
+  @@index([companyId])
+  @@index([promotionId])
   @@map("sales")
 }
 
 model SaleLine {
-  id               String       @id @default(uuid(7)) @db.Uuid
-  saleId           String       @map("sale_id") @db.Uuid
-  lineNo           Int          @map("line_no")
+  id               String          @id @default(uuid(7)) @db.Uuid
+  saleId           String          @map("sale_id") @db.Uuid
+  lineNo           Int             @map("line_no")
   kind             SaleLineKind
-  productId        String?      @map("product_id") @db.Uuid
-  membershipId     String?      @map("membership_id") @db.Uuid
-  passProductId    String?      @map("pass_product_id") @db.Uuid
+  productId        String?         @map("product_id") @db.Uuid
+  membershipId     String?         @map("membership_id") @db.Uuid
+  passProductId    String?         @map("pass_product_id") @db.Uuid
   description      String
   quantity         Int
-  unitPrice        Int          @map("unit_price")
+  unitPrice        Int             @map("unit_price")
   discount         Int
-  taxRateBp        Int          @map("tax_rate_bp")
-  priceIncludesTax Boolean      @map("price_includes_tax")
+  taxRateBp        Int             @map("tax_rate_bp")
+  priceIncludesTax Boolean         @map("price_includes_tax")
   net              Int
   tax              Int
   total            Int
-  costTotal        BigInt       @default(0) @map("cost_total")
-  sale             Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
-  product          Product?     @relation(fields: [productId], references: [id], onDelete: Restrict)
-  membership       Membership?  @relation(fields: [membershipId], references: [id], onDelete: Restrict)
-  passProduct      PassProduct? @relation(fields: [passProductId], references: [id], onDelete: Restrict)
+  costTotal        BigInt          @default(0) @map("cost_total")
+  excise           Int             @default(0)
+  exciseRateBp     Int             @default(0) @map("excise_rate_bp")
+  hsCode           String?         @map("hs_code")
+  debitLines       DebitNoteLine[]
+  sale             Sale            @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  product          Product?        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  membership       Membership?     @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  passProduct      PassProduct?    @relation(fields: [passProductId], references: [id], onDelete: Restrict)
   passes           DayPass[]
   refundLines      RefundLine[]
 
@@ -628,24 +651,25 @@ model SaleLine {
 }
 
 model Refund {
-  id           String       @id @default(uuid(7)) @db.Uuid
-  number       Int          @unique @default(autoincrement())
-  saleId       String       @map("sale_id") @db.Uuid
+  id           String          @id @default(uuid(7)) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  saleId       String          @map("sale_id") @db.Uuid
   kind         RefundKind
-  businessDate DateTime     @map("business_date") @db.Date
-  sessionId    String?      @map("session_id") @db.Uuid
+  businessDate DateTime        @map("business_date") @db.Date
+  sessionId    String?         @map("session_id") @db.Uuid
   reason       String
   net          Int
   tax          Int
   total        Int
-  costTotal    BigInt       @default(0) @map("cost_total")
-  createdById  String       @map("created_by_id") @db.Uuid
-  approvedById String?      @map("approved_by_id") @db.Uuid
-  createdAt    DateTime     @default(now()) @map("created_at")
-  sale         Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
-  session      CashSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  createdBy    User         @relation("RefundBy", fields: [createdById], references: [id], onDelete: Restrict)
-  approvedBy   User?        @relation("RefundApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  costTotal    BigInt          @default(0) @map("cost_total")
+  withheld     Int             @default(0)
+  createdById  String          @map("created_by_id") @db.Uuid
+  approvedById String?         @map("approved_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  sale         Sale            @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  session      CashSession?    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy    User            @relation("RefundBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy   User?           @relation("RefundApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   lines        RefundLine[]
   payments     Payment[]
   fiscal       FiscalDocument?
@@ -655,10 +679,144 @@ model Refund {
   @@map("refunds")
 }
 
+model Company {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  name       String
+  tin        String    @unique
+  vatNumber  String?   @map("vat_number")
+  phone      String?
+  email      String?
+  region     String?
+  city       String?
+  address    String?
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  sales      Sale[]
+
+  @@index([name])
+  @@map("companies")
+}
+
+enum PromotionKind {
+  percent
+  amount
+}
+
+enum PromotionScope {
+  all
+  product
+  membership
+  day_pass
+}
+
+model Promotion {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  name       String
+  code       String?        @unique
+  kind       PromotionKind
+  value      Int
+  scope      PromotionScope @default(all)
+  minSpend   Int            @default(0) @map("min_spend")
+  startsOn   DateTime       @map("starts_on") @db.Date
+  endsOn     DateTime       @map("ends_on") @db.Date
+  usageLimit Int?           @map("usage_limit")
+  archivedAt DateTime?      @map("archived_at")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+  sales      Sale[]
+
+  @@map("promotions")
+}
+
+model DebitNote {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  clientRef    String          @unique @map("client_ref") @db.Uuid
+  saleId       String          @map("sale_id") @db.Uuid
+  businessDate DateTime        @map("business_date") @db.Date
+  sessionId    String?         @map("session_id") @db.Uuid
+  reason       String
+  net          Int
+  tax          Int
+  total        Int
+  createdById  String          @map("created_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  sale         Sale            @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  session      CashSession?    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy    User            @relation("DebitNoteBy", fields: [createdById], references: [id], onDelete: Restrict)
+  lines        DebitNoteLine[]
+  payments     Payment[]
+  fiscal       FiscalDocument?
+
+  @@index([saleId])
+  @@index([businessDate])
+  @@map("debit_notes")
+}
+
+model DebitNoteLine {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  debitNoteId String    @map("debit_note_id") @db.Uuid
+  saleLineId  String    @map("sale_line_id") @db.Uuid
+  quantity    Int
+  unitAmount  Int       @map("unit_amount")
+  net         Int
+  tax         Int
+  total       Int
+  debitNote   DebitNote @relation(fields: [debitNoteId], references: [id], onDelete: Restrict)
+  saleLine    SaleLine  @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
+
+  @@index([debitNoteId])
+  @@index([saleLineId])
+  @@map("debit_note_lines")
+}
+
+model SaleReceipt {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  clientRef    String          @unique @map("client_ref") @db.Uuid
+  saleId       String          @map("sale_id") @db.Uuid
+  businessDate DateTime        @map("business_date") @db.Date
+  sessionId    String?         @map("session_id") @db.Uuid
+  total        Int
+  createdById  String          @map("created_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  sale         Sale            @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  session      CashSession?    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy    User            @relation("SaleReceiptBy", fields: [createdById], references: [id], onDelete: Restrict)
+  payments     Payment[]
+  fiscal       FiscalDocument?
+
+  @@index([saleId])
+  @@index([businessDate])
+  @@map("sale_receipts")
+}
+
+model Withholding {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  saleId       String          @unique @map("sale_id") @db.Uuid
+  businessDate DateTime        @map("business_date") @db.Date
+  rateBp       Int             @map("rate_bp")
+  base         Int
+  amount       Int
+  createdById  String          @map("created_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  sale         Sale            @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  createdBy    User            @relation("WithholdingBy", fields: [createdById], references: [id], onDelete: Restrict)
+  fiscal       FiscalDocument?
+
+  @@index([businessDate])
+  @@map("withholdings")
+}
+
 enum FiscalKind {
   invoice
   credit_note
   cancellation
+  debit_note
+  receipt
+  withholding
 }
 
 enum FiscalState {
@@ -670,29 +828,36 @@ enum FiscalState {
 }
 
 model FiscalDocument {
-  id            String      @id @default(uuid(7)) @db.Uuid
+  id            String       @id @default(uuid(7)) @db.Uuid
   kind          FiscalKind
-  state         FiscalState @default(pending)
+  state         FiscalState  @default(pending)
   provider      String
   test          Boolean
-  reference     String      @unique
-  saleId        String      @map("sale_id") @db.Uuid
-  refundId      String?     @unique @map("refund_id") @db.Uuid
+  reference     String       @unique
+  saleId        String       @map("sale_id") @db.Uuid
+  refundId      String?      @unique @map("refund_id") @db.Uuid
   payload       Json
   total         Int
-  attempts      Int         @default(0)
-  nextAttemptAt DateTime    @default(now()) @map("next_attempt_at")
-  lockedUntil   DateTime?   @map("locked_until")
-  lastError     String?     @map("last_error")
-  externalId    String?     @map("external_id")
+  attempts      Int          @default(0)
+  nextAttemptAt DateTime     @default(now()) @map("next_attempt_at")
+  lockedUntil   DateTime?    @map("locked_until")
+  lastError     String?      @map("last_error")
+  externalId    String?      @map("external_id")
   irn           String?
   rrn           String?
   qr            String?
-  issuedAt      DateTime?   @map("issued_at")
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
-  sale          Sale        @relation(fields: [saleId], references: [id], onDelete: Restrict)
-  refund        Refund?     @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  issuedAt      DateTime?    @map("issued_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+  sale          Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  refund        Refund?      @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  debitNoteId   String?      @unique @map("debit_note_id") @db.Uuid
+  receiptId     String?      @unique @map("receipt_id") @db.Uuid
+  withholdingId String?      @unique @map("withholding_id") @db.Uuid
+  needsRrn      Boolean      @default(false) @map("needs_rrn")
+  debitNote     DebitNote?   @relation(fields: [debitNoteId], references: [id], onDelete: Restrict)
+  receipt       SaleReceipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  withholding   Withholding? @relation(fields: [withholdingId], references: [id], onDelete: Restrict)
 
   @@index([state, nextAttemptAt])
   @@index([saleId])
@@ -728,6 +893,10 @@ model Payment {
   createdAt    DateTime      @default(now()) @map("created_at")
   sale         Sale?         @relation(fields: [saleId], references: [id], onDelete: Restrict)
   refund       Refund?       @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  receiptId    String?       @map("receipt_id") @db.Uuid
+  debitNoteId  String?       @map("debit_note_id") @db.Uuid
+  receipt      SaleReceipt?  @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  debitNote    DebitNote?    @relation(fields: [debitNoteId], references: [id], onDelete: Restrict)
   session      CashSession?  @relation(fields: [sessionId], references: [id], onDelete: Restrict)
 
   @@index([saleId])

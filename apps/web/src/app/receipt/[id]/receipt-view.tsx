@@ -8,7 +8,7 @@ import { Button } from "@/components/ui";
 import { EmptyState, Skeleton } from "@/components/ui/feedback";
 import { api, type ApiError } from "@/lib/api";
 import { useAppSettings } from "@/lib/app-settings";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { plainMoney } from "@/lib/money";
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -32,11 +32,13 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
   if (!sale.data) return <EmptyState title="Receipt not found" body={(sale.error as ApiError | null)?.message} />;
   const s = sale.data;
   const fiscal = s.fiscal?.state === "issued" ? s.fiscal : null;
+  const excise = s.lines.reduce((a, l) => a + l.excise, 0);
+  const promotion = s.promotion?.discount ?? 0;
   const passes = s.lines.flatMap((l) => l.passes);
 
   return (
     <main className="flex min-h-screen flex-col items-center gap-4 bg-neutral-100 py-8 print:bg-white print:py-0">
-      {fiscalInProgress(s.fiscal) && <p className="text-sm text-hint print:hidden">Waiting for the fiscal number. You can print now or wait a moment.</p>}
+      {fiscalInProgress(s.fiscal) && <p className="text-sm text-hint print:hidden">Waiting for the {s.fiscal?.rrnPending ? "RRN" : "fiscal number"}. You can print now or wait a moment.</p>}
       <Button onClick={() => window.print()} className="print:hidden">
         <Printer /> Print
       </Button>
@@ -51,6 +53,12 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
           <p>Receipt {s.number}</p>
           <p>{formatDateTime(s.at)}</p>
           {s.cashier && <p>Served by {s.cashier.fullName}</p>}
+          {s.company && (
+            <>
+              <p>Buyer {s.company.name}</p>
+              <p>Buyer TIN {s.company.tin}</p>
+            </>
+          )}
           {s.customer && (
             <p>
               Member {s.customer.fullName} ({s.customer.memberNumber})
@@ -73,17 +81,39 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
         </div>
         <div className="py-2">
           <Row label="Subtotal" value={plainMoney(s.subtotal)} />
-          {s.discount > 0 && <Row label="Discount" value={`-${plainMoney(s.discount)}`} />}
+          {s.promotion && <Row label={s.promotion.name} value={`-${plainMoney(promotion)}`} />}
+          {s.discount > promotion && <Row label="Discount" value={`-${plainMoney(s.discount - promotion)}`} />}
+          {excise > 0 && <Row label="Excise (included)" value={plainMoney(excise)} />}
           <Row label="VAT" value={plainMoney(s.tax)} />
           <Row label="TOTAL ETB" value={plainMoney(s.total)} strong />
         </div>
         <div className="border-t border-dashed border-black py-2">
+          {s.credit && <Row label="On credit, due" value={formatDate(s.dueDate)} />}
           {s.payments.map((p, i) => (
             <Row key={i} label={`${PAYMENT_METHODS[p.method]}${p.reference ? ` ${p.reference}` : ""}`} value={plainMoney(p.amount)} />
           ))}
           {s.cashTendered !== null && s.change !== null && s.change > 0 && <Row label="Cash received" value={plainMoney(s.cashTendered)} />}
           {s.change !== null && s.change > 0 && <Row label="Change" value={plainMoney(s.change)} />}
         </div>
+        {(s.receipts.length > 0 || s.debitNotes.length > 0 || s.refunds.length > 0 || s.withholding) && (
+          <div className="border-t border-dashed border-black py-2">
+            {s.debitNotes.map((d) => (
+              <Row key={d.id} label={`Charged later ${d.number}`} value={plainMoney(d.total)} />
+            ))}
+            {s.receipts.map((r) => (
+              <Row key={r.id} label={`Paid ${r.number}`} value={plainMoney(r.total)} />
+            ))}
+            {s.refunds.map((r) => (
+              <Row key={r.id} label={`${r.kind === "void" ? "Voided" : "Refunded"} ${r.number}`} value={`-${plainMoney(r.total)}`} />
+            ))}
+            {s.withholding && <Row label={`Tax withheld ${s.withholding.rateBp / 100}%`} value={plainMoney(s.withholding.amount)} />}
+          </div>
+        )}
+        {s.credit && (
+          <div className="border-t border-dashed border-black py-2">
+            <Row label="STILL OWED" value={plainMoney(s.balance.outstanding)} strong />
+          </div>
+        )}
         {passes.length > 0 && settings?.features.checkIn && (
           <div className="border-t border-dashed border-black py-2 text-center">
             <p className="font-bold">Day pass codes</p>
@@ -99,13 +129,14 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
           <div className="flex flex-col items-center border-t border-dashed border-black py-2 text-center">
             <p className="break-all">IRN {fiscal.irn}</p>
             {fiscal.rrn && <p className="break-all">RRN {fiscal.rrn}</p>}
+            {fiscal.rrnPending && <p>RRN pending</p>}
             {fiscal.qrDataUrl && <img src={fiscal.qrDataUrl} alt="Fiscal QR code" className="mt-1 size-32" />}
           </div>
         )}
         <footer className="border-t border-dashed border-black pt-2 text-center">
           {fiscal?.test && <p className="font-bold">TEST ONLY</p>}
           {(!fiscal || fiscal.test) && <p className="font-bold">NOT A FISCAL RECEIPT</p>}
-          {fiscalInProgress(s.fiscal) && <p>Fiscal number pending</p>}
+          {(s.fiscal?.state === "pending" || s.fiscal?.state === "sending") && <p>Fiscal number pending</p>}
           {settings?.receipt.footer && <p className="whitespace-pre-line">{settings.receipt.footer}</p>}
         </footer>
       </article>

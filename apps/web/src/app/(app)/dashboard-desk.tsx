@@ -55,7 +55,7 @@ export function DeskSection() {
   if (!sells) return null;
   const sales = mine.data?.entries ?? [];
   const kept = sales.filter((s) => s.status !== "voided");
-  const net = kept.reduce((sum, s) => sum + s.total - s.refunded, 0);
+  const net = kept.reduce((sum, s) => sum + s.balance.charged, 0);
   const open = drawer.data?.drawer;
 
   return (
@@ -98,7 +98,7 @@ export function DeskSection() {
                       <span className="min-w-0 flex-1 truncate">{s.customer?.fullName ?? <span className="text-hint">Walk-in</span>}</span>
                       <span className="hidden shrink-0 text-hint md:inline">{s.methods.map((m) => PAYMENT_METHODS[m]).join(", ")}</span>
                       <span className="tabular w-28 shrink-0 text-right font-semibold">{money(s.total)}</span>
-                      <span className="hidden w-24 shrink-0 justify-end sm:flex">{s.status !== "completed" && <SaleStatusBadge status={s.status} />}</span>
+                      <span className="hidden w-24 shrink-0 justify-end sm:flex">{(s.status !== "completed" || s.balance.outstanding > 0) && <SaleStatusBadge sale={s} />}</span>
                     </Link>
                   </li>
                 ))}

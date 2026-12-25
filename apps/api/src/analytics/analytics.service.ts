@@ -34,6 +34,7 @@ import { ENV } from "../config/config.module.js";
 import type { Env } from "../config/env.js";
 import { isoDate } from "../members/status.js";
 import { FiscalService } from "../fiscal/fiscal.service.js";
+import { SettlementService } from "../sales/settlement.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 type DayFacts = { totals: Totals; payments: Record<PaymentMethod, number>; expenses: number };
@@ -53,6 +54,7 @@ export class AnalyticsService {
     private readonly prisma: PrismaService,
     @Inject(ENV) private readonly env: Env,
     private readonly fiscal: FiscalService,
+    private readonly settlement: SettlementService,
   ) {}
 
   async facts(from: string, to: string): Promise<Map<string, DayFacts>> {
@@ -62,6 +64,9 @@ export class AnalyticsService {
     const refunds = await this.prisma.$queryRaw<{ d: Date; total: bigint; tax: bigint }[]>`
       SELECT business_date AS d, sum(total)::bigint AS total, sum(tax)::bigint AS tax
       FROM refunds WHERE business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
+    const debits = await this.prisma.$queryRaw<{ d: Date; total: bigint; tax: bigint }[]>`
+      SELECT business_date AS d, sum(total)::bigint AS total, sum(tax)::bigint AS tax
+      FROM debit_notes WHERE business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
     const saleCost = await this.prisma.$queryRaw<{ d: Date; cost: bigint }[]>`
       SELECT s.business_date AS d, sum(l.cost_total)::bigint AS cost
       FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE s.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
@@ -94,6 +99,12 @@ export class AnalyticsService {
       const t = at(r.d).totals;
       t.refunds = n(r.total);
       t.tax -= n(r.tax);
+    }
+    for (const r of debits) {
+      const t = at(r.d).totals;
+      t.gross += n(r.total);
+      t.sales += n(r.total);
+      t.tax += n(r.tax);
     }
     for (const r of saleCost) at(r.d).totals.cost += n(r.cost);
     for (const r of refundCost) at(r.d).totals.cost -= n(r.cost);
@@ -165,9 +176,15 @@ export class AnalyticsService {
       FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id JOIN sale_lines l ON l.id = rl.sale_line_id
       LEFT JOIN products p ON p.id = l.product_id LEFT JOIN product_categories c ON c.id = p.category_id
       WHERE r.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1, 2, 3`;
+    const charged = await this.prisma.$queryRaw<Row[]>`
+      SELECT l.kind::text AS kind, c.id AS category_id, c.name AS category, 0 AS qty,
+        sum(dl.net)::bigint AS net, sum(dl.tax)::bigint AS tax, sum(dl.total)::bigint AS total, 0::bigint AS cost
+      FROM debit_note_lines dl JOIN debit_notes d ON d.id = dl.debit_note_id JOIN sale_lines l ON l.id = dl.sale_line_id
+      LEFT JOIN products p ON p.id = l.product_id LEFT JOIN product_categories c ON c.id = p.category_id
+      WHERE d.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1, 2, 3`;
     const rows = new Map<string, CategoryRow>();
     const label = (r: Row) => (r.kind === "membership" ? "Memberships" : r.kind === "day_pass" ? "Day passes" : (r.category ?? "Uncategorized"));
-    for (const [list, sign] of [[sold, 1], [returned, -1]] as const) {
+    for (const [list, sign] of [[sold, 1], [charged, 1], [returned, -1]] as const) {
       for (const r of list) {
         const key = r.kind === "product" ? `product:${r.category_id ?? "none"}` : r.kind;
         const row = rows.get(key) ?? { key, label: label(r), kind: r.kind, quantity: 0, net: 0, tax: 0, total: 0, cost: 0 };
@@ -184,17 +201,18 @@ export class AnalyticsService {
 
   async staff(from: string, to: string): Promise<StaffRow[]> {
     const range = { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) };
-    const [sales, refunds] = await Promise.all([
+    const [sales, refunds, debits] = await Promise.all([
       this.prisma.sale.groupBy({ by: ["cashierId"], where: { businessDate: range }, _sum: { total: true }, _count: { _all: true } }),
       this.prisma.refund.groupBy({ by: ["createdById"], where: { businessDate: range }, _sum: { total: true } }),
+      this.prisma.debitNote.groupBy({ by: ["createdById"], where: { businessDate: range }, _sum: { total: true } }),
     ]);
-    const ids = [...new Set([...sales.map((s) => s.cashierId), ...refunds.map((r) => r.createdById)])];
+    const ids = [...new Set([...sales.map((s) => s.cashierId), ...refunds.map((r) => r.createdById), ...debits.map((d) => d.createdById)])];
     const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
     return ids
       .map((id) => {
         const s = sales.find((x) => x.cashierId === id);
         const r = refunds.find((x) => x.createdById === id);
-        const salesTotal = s?._sum.total ?? 0;
+        const salesTotal = (s?._sum.total ?? 0) + (debits.find((x) => x.createdById === id)?._sum.total ?? 0);
         const refundTotal = r?._sum.total ?? 0;
         return { user: users.find((u) => u.id === id) ?? { id, fullName: "Unknown" }, saleCount: s?._count._all ?? 0, sales: salesTotal, refunds: refundTotal, net: salesTotal - refundTotal };
       })
@@ -214,8 +232,14 @@ export class AnalyticsService {
       FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id JOIN sale_lines l ON l.id = rl.sale_line_id
       JOIN products p ON p.id = l.product_id LEFT JOIN product_categories c ON c.id = p.category_id
       WHERE r.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1, 2, 3, 4`;
+    const charged = await this.prisma.$queryRaw<Row[]>`
+      SELECT p.id, p.sku, p.name, c.name AS category, 0 AS qty, sum(dl.net)::bigint AS net, sum(dl.tax)::bigint AS tax,
+        sum(dl.total)::bigint AS total, 0::bigint AS cost
+      FROM debit_note_lines dl JOIN debit_notes d ON d.id = dl.debit_note_id JOIN sale_lines l ON l.id = dl.sale_line_id
+      JOIN products p ON p.id = l.product_id LEFT JOIN product_categories c ON c.id = p.category_id
+      WHERE d.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1, 2, 3, 4`;
     const rows = new Map<string, ProductRow>();
-    for (const [list, sign] of [[sold, 1], [returned, -1]] as const) {
+    for (const [list, sign] of [[sold, 1], [charged, 1], [returned, -1]] as const) {
       for (const r of list) {
         const row = rows.get(r.id) ?? { id: r.id, sku: r.sku, name: r.name, category: r.category, quantity: 0, net: 0, tax: 0, total: 0, cost: 0, margin: 0 };
         row.quantity += sign * r.qty;
@@ -239,8 +263,12 @@ export class AnalyticsService {
       SELECT l.tax_rate_bp AS rate, sum(rl.net)::bigint AS net, sum(rl.tax)::bigint AS tax, sum(rl.total)::bigint AS total
       FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id JOIN sale_lines l ON l.id = rl.sale_line_id
       WHERE r.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
+    const charged = await this.prisma.$queryRaw<Row[]>`
+      SELECT l.tax_rate_bp AS rate, sum(dl.net)::bigint AS net, sum(dl.tax)::bigint AS tax, sum(dl.total)::bigint AS total
+      FROM debit_note_lines dl JOIN debit_notes d ON d.id = dl.debit_note_id JOIN sale_lines l ON l.id = dl.sale_line_id
+      WHERE d.business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
     const rates = new Map<number, { rateBp: number; net: number; tax: number; total: number }>();
-    for (const [list, sign] of [[sold, 1], [returned, -1]] as const) {
+    for (const [list, sign] of [[sold, 1], [charged, 1], [returned, -1]] as const) {
       for (const r of list) {
         const row = rates.get(r.rate) ?? { rateBp: r.rate, net: 0, tax: 0, total: 0 };
         row.net += sign * n(r.net);
@@ -365,13 +393,15 @@ export class AnalyticsService {
   }
 
   private async netBetween(from: string, to: string) {
-    const [r] = await this.prisma.$queryRaw<{ sales: bigint; refunds: bigint; c: number; tax: bigint; rtax: bigint }[]>`
+    const [r] = await this.prisma.$queryRaw<{ sales: bigint; debits: bigint; refunds: bigint; c: number; tax: bigint; dtax: bigint; rtax: bigint }[]>`
       SELECT (SELECT coalesce(sum(total), 0) FROM sales WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS sales,
+        (SELECT coalesce(sum(total), 0) FROM debit_notes WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS debits,
+        (SELECT coalesce(sum(tax), 0) FROM debit_notes WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS dtax,
         (SELECT count(*) FROM sales WHERE business_date BETWEEN ${from}::date AND ${to}::date)::int AS c,
         (SELECT coalesce(sum(tax), 0) FROM sales WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS tax,
         (SELECT coalesce(sum(total), 0) FROM refunds WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS refunds,
         (SELECT coalesce(sum(tax), 0) FROM refunds WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS rtax`;
-    return { net: n(r?.sales) - n(r?.refunds), saleCount: r?.c ?? 0, tax: n(r?.tax) - n(r?.rtax) };
+    return { net: n(r?.sales) + n(r?.debits) - n(r?.refunds), saleCount: r?.c ?? 0, tax: n(r?.tax) + n(r?.dtax) - n(r?.rtax) };
   }
 
   async dashboard(auth: AuthContext): Promise<Dashboard> {
@@ -384,8 +414,16 @@ export class AnalyticsService {
       stock: can("inventory.view") ? await this.stockKpis() : null,
       cash: can("cash.view", "cash.manage", "finance.close") ? await this.cashKpis(today) : null,
       fiscal: can("fiscal.manage") ? await this.fiscal.summary() : null,
+      receivables: can("sales.credit") ? await this.receivables() : null,
       system: can("settings.manage") ? this.systemHealth() : null,
     };
+  }
+
+  private async receivables(): Promise<NonNullable<Dashboard["receivables"]>> {
+    const owed = await this.settlement.creditSales();
+    const overdue = owed.filter((s) => s.overdue);
+    const sum = (rows: typeof owed) => rows.reduce((a, s) => a + s.outstanding, 0);
+    return { total: sum(owed), count: owed.length, overdue: sum(overdue), overdueCount: overdue.length };
   }
 
   private async moneyKpis(today: string): Promise<NonNullable<Dashboard["money"]>> {

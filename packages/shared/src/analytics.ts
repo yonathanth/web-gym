@@ -146,6 +146,7 @@ export type Dashboard = {
   stock: { lowCount: number; items: LowStockItem[] } | null;
   cash: { openDrawers: number; unclosedPastDays: number } | null;
   fiscal: FiscalSummary | null;
+  receivables: { total: number; count: number; overdue: number; overdueCount: number } | null;
   system: { lastBackupAt: string | null; lastUsbCopyAt: string | null; warnings: string[] } | null;
 };
 

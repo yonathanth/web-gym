@@ -1,15 +1,23 @@
 import { z } from "zod";
 
-export type FiscalKind = "invoice" | "credit_note" | "cancellation";
+export type FiscalKind = "invoice" | "credit_note" | "debit_note" | "cancellation" | "receipt" | "withholding";
 export type FiscalState = "pending" | "sending" | "issued" | "failed" | "unconfirmed";
 
-export const FISCAL_KINDS: Record<FiscalKind, string> = { invoice: "Invoice", credit_note: "Credit note", cancellation: "Cancellation" };
+export const FISCAL_KINDS: Record<FiscalKind, string> = {
+  invoice: "Invoice",
+  credit_note: "Credit note",
+  debit_note: "Debit note",
+  cancellation: "Cancellation",
+  receipt: "Payment receipt",
+  withholding: "Withholding receipt",
+};
 
 export type FiscalInfo = {
   state: FiscalState;
   test: boolean;
   irn: string | null;
   rrn: string | null;
+  rrnPending: boolean;
   qrDataUrl: string | null;
   issuedAt: string | null;
 };

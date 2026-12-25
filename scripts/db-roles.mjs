@@ -2,8 +2,8 @@ import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 import { fail, loadEnv, sql } from "./db-tools.mjs";
 
 const APPEND_ONLY = [
-  "audit_log", "business_days", "cash_movements", "check_ins", "expenses", "payments",
-  "refund_lines", "refunds", "sale_lines", "sales", "stock_movements", "stock_receipts",
+  "audit_log", "business_days", "cash_movements", "check_ins", "debit_note_lines", "debit_notes", "expenses", "payments",
+  "refund_lines", "refunds", "sale_lines", "sales", "sale_receipts", "stock_movements", "stock_receipts", "withholdings",
 ];
 const NO_DELETE = ["cash_sessions", "fiscal_documents"];
 

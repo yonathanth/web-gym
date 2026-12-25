@@ -4,16 +4,25 @@ import {
   formatMemberNumber,
   formatMembershipNumber,
   formatRefundNumber,
+  formatDebitNoteNumber,
   formatSaleNumber,
+  formatSaleReceiptNumber,
+  formatWithholdingNumber,
   formatSantim,
   priceCart,
+  promotionShares,
+  refundSettlement,
+  withheldAmount,
   type createSaleSchema,
+  type CreditSaleEntry,
+  type debitNoteSchema,
   type PaymentEntry,
   type refundSchema,
   type RefundDetail,
   type SaleDetail,
   type saleListQuerySchema,
   type SalePage,
+  type salePaymentSchema,
   type SaleStatus,
   type SaleSummary,
   type voidSchema,
@@ -31,11 +40,13 @@ import { DayPassesService, dayPassStatus } from "../members/day-passes.service.j
 import { MembershipsService } from "../members/memberships.service.js";
 import { dbDate, isoDate } from "../members/status.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { PromotionsService } from "../promotions/promotions.service.js";
 import { SettingsService } from "../settings/settings.service.js";
+import { assertPaymentsMatch, balanceOf, balanceSelect, lockSale, type PaymentInput } from "./balance.js";
 import { planRefund, type RefundableLine, type RefundPlan, type RefundRequest } from "./refund-plan.js";
+import { SettlementService } from "./settlement.service.js";
 
 type Tx = Prisma.TransactionClient;
-type PaymentInput = { method: PaymentEntry["method"]; amount: number; reference?: string | null };
 
 const person = { select: { id: true, fullName: true } } as const;
 
@@ -44,11 +55,16 @@ const saleInclude = {
   member: { select: { id: true, fullName: true, memberNumber: true } },
   lines: {
     orderBy: { lineNo: "asc" },
-    include: { membership: { select: { id: true, number: true } }, passes: { orderBy: { createdAt: "asc" } }, refundLines: { select: { quantity: true, total: true } } },
+    include: { membership: { select: { id: true, number: true } }, passes: { orderBy: { createdAt: "asc" } }, debitLines: { select: { net: true, tax: true, total: true } }, refundLines: { select: { quantity: true, total: true } } },
   },
   payments: { where: { saleId: { not: null } }, orderBy: { createdAt: "asc" } },
   refunds: { orderBy: { createdAt: "asc" }, include: { createdBy: person, approvedBy: person, lines: true, payments: true, fiscal: true } },
   fiscal: { where: { kind: "invoice" } },
+  company: { select: { id: true, name: true, tin: true } },
+  promotion: { select: { name: true } },
+  debitNotes: { orderBy: { createdAt: "asc" }, include: { createdBy: person, lines: true, payments: true, fiscal: true } },
+  receipts: { orderBy: { createdAt: "asc" }, include: { createdBy: person, payments: true, fiscal: true } },
+  withholding: { include: { fiscal: true } },
 } satisfies Prisma.SaleInclude;
 
 type SaleRow = Prisma.SaleGetPayload<{ include: typeof saleInclude }>;
@@ -57,8 +73,11 @@ const listInclude = {
   cashier: person,
   member: { select: { id: true, fullName: true, memberNumber: true } },
   lines: { select: { quantity: true, refundLines: { select: { quantity: true } } } },
-  payments: { select: { method: true } },
-  refunds: { select: { kind: true, total: true } },
+  payments: { select: { method: true, amount: true } },
+  refunds: { select: { kind: true, total: true, withheld: true, payments: { select: { amount: true } } } },
+  company: { select: { id: true, name: true, tin: true } },
+  debitNotes: { select: { total: true } },
+  withholding: { select: { amount: true } },
 } satisfies Prisma.SaleInclude;
 
 type SaleListRow = Prisma.SaleGetPayload<{ include: typeof listInclude }>;
@@ -85,6 +104,10 @@ function toSummary(s: SaleListRow | SaleRow): SaleSummary {
     refunded: s.refunds.reduce((a, r) => a + r.total, 0),
     status: saleStatus(s.lines, s.refunds),
     methods: [...new Set(s.payments.map((p) => p.method))],
+    company: s.company,
+    credit: s.credit,
+    dueDate: s.dueDate ? isoDate(s.dueDate) : null,
+    balance: balanceOf(s),
   };
 }
 
@@ -112,6 +135,7 @@ async function toDetail(s: SaleRow): Promise<SaleDetail> {
     subtotal: s.subtotal,
     discountReason: s.discountReason,
     note: s.note,
+    promotion: s.promotion ? { name: s.promotion.name, discount: s.promotionDiscount } : null,
     cashTendered: s.cashTendered,
     change: s.change,
     sessionId: s.sessionId,
@@ -127,27 +151,40 @@ async function toDetail(s: SaleRow): Promise<SaleDetail> {
       net: l.net,
       tax: l.tax,
       total: l.total,
+      excise: l.excise,
+      exciseRateBp: l.exciseRateBp,
+      charged: l.debitLines.reduce((a, d) => ({ net: a.net + d.net, tax: a.tax + d.tax, total: a.total + d.total }), { net: 0, tax: 0, total: 0 }),
       refundedQuantity: l.refundLines.reduce((a, r) => a + r.quantity, 0),
       refundedAmount: l.refundLines.reduce((a, r) => a + r.total, 0),
       productId: l.productId,
       membership: l.membership ? { id: l.membership.id, number: formatMembershipNumber(l.membership.number) } : null,
       passes: l.passes.map((p) => ({ id: p.id, code: p.code, status: dayPassStatus(p) })),
     })),
-    payments: s.payments.map(paymentEntry),
+    payments: s.payments.filter((p) => !p.receiptId && !p.debitNoteId).map(paymentEntry),
     refunds,
+    debitNotes: await Promise.all(
+      s.debitNotes.map(async (d) => ({
+        id: d.id,
+        number: formatDebitNoteNumber(d.number),
+        at: d.createdAt.toISOString(),
+        reason: d.reason,
+        total: d.total,
+        tax: d.tax,
+        by: d.createdBy,
+        lines: d.lines.map((l) => ({ saleLineId: l.saleLineId, description: descriptions.get(l.saleLineId) ?? "", quantity: l.quantity, unitAmount: l.unitAmount, total: l.total })),
+        payments: d.payments.map(paymentEntry),
+        fiscal: await toFiscalInfo(d.fiscal),
+      })),
+    ),
+    receipts: await Promise.all(
+      s.receipts.map(async (r) => ({ id: r.id, number: formatSaleReceiptNumber(r.number), at: r.createdAt.toISOString(), total: r.total, by: r.createdBy, payments: r.payments.map(paymentEntry), fiscal: await toFiscalInfo(r.fiscal) })),
+    ),
+    withholding: s.withholding
+      ? { number: formatWithholdingNumber(s.withholding.number), at: s.withholding.createdAt.toISOString(), rateBp: s.withholding.rateBp, base: s.withholding.base, amount: s.withholding.amount, fiscal: await toFiscalInfo(s.withholding.fiscal) }
+      : null,
     fiscal: await toFiscalInfo(s.fiscal[0]),
   };
 }
-
-function assertPaymentsMatch(payments: PaymentInput[], total: number, what: string) {
-  const paid = payments.reduce((a, p) => a + p.amount, 0);
-  if (paid !== total) {
-    throw new BadRequestException({ message: `Payments add up to ${formatSantim(paid)} but the ${what} is ${formatSantim(total)}.`, code: "payment_mismatch" });
-  }
-}
-
-// The app database user has no UPDATE on sales, so a row lock (FOR UPDATE) is not available here.
-const SALE_LOCK_NAMESPACE = 7_310_003;
 
 @Injectable()
 export class SalesService {
@@ -162,6 +199,8 @@ export class SalesService {
     private readonly dayPasses: DayPassesService,
     private readonly settings: SettingsService,
     private readonly fiscal: FiscalService,
+    private readonly promotions: PromotionsService,
+    private readonly settlement: SettlementService,
   ) {}
 
   async detail(id: string, auth: AuthContext): Promise<SaleDetail> {
@@ -185,7 +224,7 @@ export class SalesService {
       ...(query.cashierId ? { cashierId: query.cashierId } : {}),
       ...(query.memberId ? { memberId: query.memberId } : {}),
       ...(query.sessionId ? { sessionId: query.sessionId } : {}),
-      ...(query.search ? (digits ? { number: Number(digits) } : { member: { fullName: { contains: query.search, mode: "insensitive" } } }) : {}),
+      ...(query.search ? (digits ? { number: Number(digits) } : { OR: [{ member: { fullName: { contains: query.search, mode: "insensitive" } } }, { company: { name: { contains: query.search, mode: "insensitive" } } }] }) : {}),
       ...(query.cursor && /^\d+$/.test(query.cursor) ? { number: { lt: Number(query.cursor) } } : {}),
     };
     const rows = await this.prisma.sale.findMany({ where, include: listInclude, orderBy: { number: "desc" }, take: query.limit + 1 });
@@ -201,6 +240,12 @@ export class SalesService {
     if (discounted && !auth.user.permissionSet.has("sales.discount")) {
       throw new ForbiddenException({ message: "You aren't allowed to give discounts.", code: "forbidden" });
     }
+    if (input.credit) {
+      if (!auth.user.permissionSet.has("sales.credit")) throw new ForbiddenException({ message: "You aren't allowed to sell on credit.", code: "forbidden" });
+      if (input.payments.length || input.withholdingRateBp) throw new BadRequestException({ message: "Record payments after the credit sale is made.", code: "credit_payment" });
+      if (input.credit.dueDate < businessToday()) throw new BadRequestException({ message: "The due date can't be in the past.", code: "bad_due_date" });
+    }
+    if (input.withholdingRateBp && !input.companyId) throw new BadRequestException({ message: "Only a company can withhold tax.", code: "company_required" });
     const cashPaid = input.payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0);
     if (input.cashTendered !== undefined && input.cashTendered < cashPaid) {
       throw new BadRequestException({ message: "Cash received is less than the cash payment.", code: "cash_short" });
@@ -212,17 +257,31 @@ export class SalesService {
         await this.posting.forPosting(tx, today);
         const session = await this.cash.requireOpen(tx, auth.user.id);
         const resolved = await this.resolveLines(tx, input.lines);
-        const priced = priceCart(resolved, input.discount);
+        const promotion = input.promotion ? await this.promotions.redeem(tx, input.promotion) : null;
+        const shares = promotion ? promotionShares(resolved, promotion) : null;
+        if (promotion && !shares) throw new BadRequestException({ message: `${promotion.name} doesn't apply to this cart.`, code: "promotion_not_applicable" });
+        const priced = priceCart(shares ? resolved.map((l, i) => ({ ...l, discount: l.discount + shares[i]! })) : resolved, input.discount);
         if (priced.lines.some((l) => l.total < 0 || l.discount > l.gross)) {
           throw new BadRequestException({ message: "A discount is larger than the price.", code: "discount_too_large" });
         }
-        assertPaymentsMatch(input.payments, priced.total, "total");
+        const withheld = input.withholdingRateBp ? withheldAmount(priced.total - priced.tax, input.withholdingRateBp) : 0;
+        if (input.credit) {
+          if (priced.total === 0) throw new BadRequestException({ message: "There is nothing to pay later.", code: "nothing_owed" });
+        } else {
+          assertPaymentsMatch(input.payments, priced.total - withheld, withheld ? "total after withheld tax" : "total");
+        }
+        if (input.companyId) {
+          const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { archivedAt: true } });
+          if (!company || company.archivedAt) throw new BadRequestException({ message: "Pick an active company.", code: "unknown_company" });
+        }
 
         const memberId = input.memberId ?? resolved.find((l) => l.ownerId)?.ownerId ?? null;
         if (input.memberId) {
           const member = await tx.member.findUnique({ where: { id: input.memberId }, select: { archivedAt: true } });
           if (!member || member.archivedAt) throw new BadRequestException({ message: "Pick an active member.", code: "unknown_member" });
         }
+
+        if (input.credit && !memberId && !input.companyId) throw new BadRequestException({ message: "Pick who will pay later.", code: "customer_required" });
 
         const sale = await tx.sale.create({
           data: {
@@ -231,6 +290,11 @@ export class SalesService {
             cashierId: auth.user.id,
             sessionId: session.id,
             memberId,
+            companyId: input.companyId ?? null,
+            credit: !!input.credit,
+            dueDate: input.credit ? dbDate(input.credit.dueDate) : null,
+            promotionId: promotion?.id ?? null,
+            promotionDiscount: shares?.reduce((a, b) => a + b, 0) ?? 0,
             subtotal: priced.subtotal,
             discount: priced.discount,
             tax: priced.tax,
@@ -267,6 +331,9 @@ export class SalesService {
               tax: p.tax,
               total: p.total,
               costTotal,
+              excise: p.excise,
+              exciseRateBp: line.exciseRateBp,
+              hsCode: line.hsCode,
             },
           });
           if (line.kind === "membership") await this.memberships.activate(tx, line.refId, sale.id);
@@ -290,13 +357,18 @@ export class SalesService {
               total: priced.total,
               discount: priced.discount,
               discountReason: sale.discountReason,
+              ...(promotion ? { promotion: promotion.name } : {}),
+              ...(input.companyId ? { companyId: input.companyId } : {}),
+              ...(input.credit ? { creditDue: input.credit.dueDate } : {}),
               lines: resolved.map((l, i) => ({ kind: l.kind, description: l.description, quantity: l.quantity, total: priced.lines[i]!.total })),
               payments: input.payments.map((p) => ({ method: p.method, amount: p.amount, reference: p.reference ?? null })),
             },
           },
           tx,
         );
+        if (input.withholdingRateBp) await this.settlement.withhold(tx, sale.id, priced.total - priced.tax, input.withholdingRateBp, auth);
         await this.fiscal.enqueueSale(tx, sale.id);
+        if (input.withholdingRateBp) await this.fiscal.enqueueWithholding(tx, sale.id);
         return sale.id;
       });
       return this.load(id);
@@ -325,11 +397,11 @@ export class SalesService {
     const passes = await tx.passProduct.findMany({ where: { id: { in: passIds } } });
 
     return lines.map((l) => {
-      const base = { quantity: 1, discount: l.discount, ownerId: null as string | null, holderName: null as string | null, trackStock: false, locked };
+      const base = { quantity: 1, discount: l.discount, ownerId: null as string | null, holderName: null as string | null, trackStock: false, exciseRateBp: 0, hsCode: null as string | null, locked };
       if (l.kind === "product") {
         const p = products.find((x) => x.id === l.productId)!;
         if (p.archivedAt) throw new BadRequestException({ message: `${p.name} is no longer sold.`, code: "archived_product" });
-        return { ...base, kind: "product" as const, refId: p.id, description: p.name, quantity: l.quantity, unitPrice: p.sellPrice, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, trackStock: p.trackStock };
+        return { ...base, kind: "product" as const, refId: p.id, description: p.name, quantity: l.quantity, unitPrice: p.sellPrice, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, trackStock: p.trackStock, exciseRateBp: p.exciseRateBp, hsCode: p.hsCode };
       }
       if (l.kind === "membership") {
         const m = memberships.find((x) => x.id === l.membershipId);
@@ -353,14 +425,14 @@ export class SalesService {
   }
 
   private async refundableLines(tx: Tx, saleId: string): Promise<RefundableLine[]> {
-    const lines = await tx.saleLine.findMany({ where: { saleId }, include: { refundLines: { select: { quantity: true } } }, orderBy: { lineNo: "asc" } });
+    const lines = await tx.saleLine.findMany({ where: { saleId }, include: { refundLines: { select: { quantity: true } }, debitLines: { select: { net: true, tax: true } } }, orderBy: { lineNo: "asc" } });
     return lines.map((l) => ({
       id: l.id,
       kind: l.kind,
       description: l.description,
       quantity: l.quantity,
-      net: l.net,
-      tax: l.tax,
+      net: l.net + l.debitLines.reduce((a, d) => a + d.net, 0),
+      tax: l.tax + l.debitLines.reduce((a, d) => a + d.tax, 0),
       costTotal: l.costTotal,
       productId: l.productId,
       membershipId: l.membershipId,
@@ -368,12 +440,26 @@ export class SalesService {
     }));
   }
 
+  async pay(saleId: string, input: z.output<typeof salePaymentSchema>, auth: AuthContext): Promise<SaleDetail> {
+    await this.settlement.pay(saleId, input, auth);
+    return this.load(saleId);
+  }
+
+  async debit(saleId: string, input: z.output<typeof debitNoteSchema>, auth: AuthContext): Promise<SaleDetail> {
+    await this.settlement.debit(saleId, input, auth);
+    return this.load(saleId);
+  }
+
+  creditSales(): Promise<CreditSaleEntry[]> {
+    return this.settlement.creditSales();
+  }
+
   async refund(saleId: string, input: z.output<typeof refundSchema>, auth: AuthContext): Promise<SaleDetail> {
-    const sale = await this.prisma.sale.findUnique({ where: { id: saleId }, include: { refunds: { select: { kind: true } } } });
+    const sale = await this.prisma.sale.findUnique({ where: { id: saleId }, select: balanceSelect });
     if (!sale) throw new NotFoundException({ message: "Sale not found.", code: "not_found" });
     if (sale.refunds.some((r) => r.kind === "void")) throw new BadRequestException({ message: "This sale was voided.", code: "sale_voided" });
     const preview = planRefund(await this.refundableLines(this.prisma, saleId), input.lines);
-    assertPaymentsMatch(input.payments, preview.total, "refund");
+    assertPaymentsMatch(input.payments, refundSettlement(balanceOf(sale), preview.total).payBack, "amount to pay back");
     const approver = await this.approval(preview.total, input.approval, auth);
 
     await this.execute({ saleId, kind: "refund", reason: input.reason, requests: input.lines, approver, auth, payments: () => input.payments, drawer: (tx) => this.cash.lockOpenFor(tx, auth.user.id) });
@@ -381,10 +467,13 @@ export class SalesService {
   }
 
   async void(saleId: string, input: z.output<typeof voidSchema>, auth: AuthContext): Promise<SaleDetail> {
-    const sale = await this.prisma.sale.findUnique({ where: { id: saleId }, include: { refunds: { select: { id: true } }, payments: { where: { saleId: { not: null } } }, lines: true } });
+    const sale = await this.prisma.sale.findUnique({ where: { id: saleId }, include: { refunds: { select: { id: true } }, payments: true, lines: true, withholding: { select: { id: true } }, _count: { select: { receipts: true, debitNotes: true } } } });
     if (!sale) throw new NotFoundException({ message: "Sale not found.", code: "not_found" });
     if (isoDate(sale.businessDate) !== businessToday()) throw new BadRequestException({ message: "Only today's sales can be voided. Use a refund instead.", code: "void_not_today" });
     if (sale.refunds.length) throw new BadRequestException({ message: "Part of this sale was already refunded. Refund the rest instead.", code: "already_refunded" });
+    if (sale.withholding || sale._count.receipts || sale._count.debitNotes) {
+      throw new BadRequestException({ message: "This sale has later payments, extra charges or withheld tax. Refund it instead.", code: "void_has_history" });
+    }
     const approver = await this.approval(sale.total, input.approval, auth);
     const requests: RefundRequest[] = sale.lines.map((l) => ({ saleLineId: l.id, quantity: l.quantity, restock: true }));
 
@@ -421,14 +510,16 @@ export class SalesService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await this.posting.forPosting(tx, today);
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SALE_LOCK_NAMESPACE}::int, hashtext(${o.saleId}))`;
+        await lockSale(tx, o.saleId);
+        const settled = await tx.sale.findUniqueOrThrow({ where: { id: o.saleId }, select: balanceSelect });
+        if (o.kind === "void" && settled.refunds.length + settled.debitNotes.length > 0) throw new ConflictException({ message: "This sale just changed. Refresh and check again.", code: "stale" });
         if (o.kind === "refund") {
-          const voided = await tx.refund.count({ where: { saleId: o.saleId, kind: "void" } });
-          if (voided) throw new BadRequestException({ message: "This sale was voided.", code: "sale_voided" });
+          if (settled.refunds.some((r) => r.kind === "void")) throw new BadRequestException({ message: "This sale was voided.", code: "sale_voided" });
         }
         const plan: RefundPlan = planRefund(await this.refundableLines(tx, o.saleId), o.requests);
         const payments = o.payments();
-        assertPaymentsMatch(payments, plan.total, "refund");
+        const settlement = refundSettlement(balanceOf(settled), plan.total);
+        assertPaymentsMatch(payments, settlement.payBack, "amount to pay back");
         const threshold = await this.settings.approvalThreshold();
         if (plan.total > threshold && !o.approver) throw new ForbiddenException({ message: "This needs a second person to approve it.", code: "approval_required" });
 
@@ -452,6 +543,7 @@ export class SalesService {
             tax: plan.tax,
             total: plan.total,
             costTotal: plan.costTotal,
+            withheld: settlement.withheld,
             createdById: o.auth.user.id,
             approvedById: o.approver?.id ?? null,
           },

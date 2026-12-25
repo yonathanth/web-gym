@@ -14,7 +14,7 @@ const envSchema = z
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     DATA_ENCRYPTION_KEY: base64Key,
     FISCAL_PROVIDER: z.enum(["none", "simulator"]).default("none"),
-    FISCAL_SIMULATOR_MODE: z.enum(["ok", "down", "reject", "timeout"]).default("ok"),
+    FISCAL_SIMULATOR_MODE: z.enum(["ok", "down", "reject", "timeout", "late_rrn"]).default("ok"),
     BACKUP_STATUS_FILE: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {

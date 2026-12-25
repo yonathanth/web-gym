@@ -32,6 +32,7 @@ export function DayDetailView({ date }: { date: string }) {
   if (!day.data) return <EmptyState title="Day not found" body={(day.error as ApiError | null)?.message} />;
   const d = day.data;
   const paid = Object.values(d.payments).reduce((a, b) => a + b, 0);
+  const explained = paid + d.withheld + d.creditChange;
   const methods = (Object.keys(PAYMENT_METHODS) as PaymentMethod[]).filter((m) => d.payments[m] || d.expenses.byMethod[m]);
 
   return (
@@ -65,9 +66,9 @@ export function DayDetailView({ date }: { date: string }) {
           </Alert>
         </div>
       )}
-      {paid !== d.netSales && (
+      {explained !== d.netSales && (
         <div className="mb-4">
-          <Alert tone="danger">Payments ({money(paid)}) don&apos;t match net sales ({money(d.netSales)}). Contact support before closing.</Alert>
+          <Alert tone="danger">Payments and credit ({money(explained)}) don&apos;t match net sales ({money(d.netSales)}). Contact support before closing.</Alert>
         </div>
       )}
 
@@ -106,6 +107,31 @@ export function DayDetailView({ date }: { date: string }) {
               </tr>
             </TBody>
           </Table>
+          {(d.withheld !== 0 || d.creditChange !== 0) && (
+            <dl className="mt-3 flex flex-col gap-1.5 text-sm">
+              {d.creditChange !== 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-hint">{d.creditChange > 0 ? "Added to what customers owe" : "Old credit collected"}</dt>
+                  <dd className="tabular">{money(d.creditChange)}</dd>
+                </div>
+              )}
+              {d.withheld !== 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-hint">Tax withheld by companies</dt>
+                  <dd className="tabular">{money(d.withheld)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-separator pt-1.5 font-semibold">
+                <dt>Net sales</dt>
+                <dd className="tabular">{money(explained)}</dd>
+              </div>
+            </dl>
+          )}
+          {d.debitNotes.count > 0 && (
+            <p className="mt-3 text-sm text-hint">
+              Includes {d.debitNotes.count} debit note{d.debitNotes.count === 1 ? "" : "s"}: <span className="tabular font-medium text-text">{money(d.debitNotes.total)}</span>
+            </p>
+          )}
           <p className="mt-3 text-sm text-hint">
             Cost of goods sold: <span className="tabular font-medium text-text">{money(d.costOfGoods)}</span>
           </p>

@@ -1,7 +1,7 @@
-import { priceCart, type PricedCart, type SaleLineInput } from "@gym/shared";
+import { priceCart, promotionShares, type PricedCart, type PromotionOffer, type SaleLineInput } from "@gym/shared";
 import { parseBirr } from "@/lib/money";
 
-type Base = { key: string; name: string; unitPrice: number; taxRateBp: number; priceIncludesTax: boolean; quantity: number; discount: string };
+type Base = { key: string; name: string; unitPrice: number; taxRateBp: number; exciseRateBp?: number; priceIncludesTax: boolean; quantity: number; discount: string };
 
 export type CartLine =
   | (Base & { kind: "product"; productId: string; max: number | null })
@@ -10,11 +10,19 @@ export type CartLine =
 
 export const lineDiscount = (l: CartLine) => parseBirr(l.discount) ?? 0;
 
-export function priceLines(lines: CartLine[], saleDiscount: number): PricedCart {
-  return priceCart(
-    lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity, discount: lineDiscount(l), taxRateBp: l.taxRateBp, priceIncludesTax: l.priceIncludesTax })),
-    saleDiscount,
-  );
+export type AppliedPromotion = { offer: PromotionOffer; amount: number };
+
+/** Prices the cart with the one offer that saves the customer the most. */
+export function priceLines(lines: CartLine[], saleDiscount: number, offers: PromotionOffer[]): PricedCart & { promotion: AppliedPromotion | null } {
+  const plain = lines.map((l) => ({ ...l, discount: lineDiscount(l) }));
+  let best: (AppliedPromotion & { shares: number[] }) | null = null;
+  for (const offer of offers) {
+    const shares = promotionShares(plain, offer);
+    const amount = shares?.reduce((a, b) => a + b, 0) ?? 0;
+    if (shares && amount > (best?.amount ?? 0)) best = { offer, amount, shares };
+  }
+  const priced = priceCart(best ? plain.map((l, i) => ({ ...l, discount: l.discount + best!.shares[i]! })) : plain, saleDiscount);
+  return { ...priced, promotion: best && { offer: best.offer, amount: best.amount } };
 }
 
 export function toSaleLines(lines: CartLine[]): SaleLineInput[] {

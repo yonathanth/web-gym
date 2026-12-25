@@ -1,16 +1,17 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { AREAS, type DrawerSummary, type MemberSummary, type PendingMembership, type PosCatalog } from "@gym/shared";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { AREAS, type CompanySummary, type DrawerSummary, type MemberSummary, type PendingMembership, type PosCatalog, type PromotionOffer } from "@gym/shared";
 import { Dumbbell, Lock, Minus, Package, Plus, ScanLine, ShoppingCart, Sparkles, Trash2, Wallet, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
+import { CompanyPicker } from "../companies/company-picker";
 import { MemberPicker } from "../members/member-ui";
 import { CloseDrawerDialog, OpenDrawerDialog, useMyDrawer } from "@/components/finance/finance-ui";
 import { Badge, Button, Card, Chip, EmptyState, IconButton, PageHeader, Skeleton } from "@/components/ui";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
-import { api } from "@/lib/api";
+import { api, type ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/format";
 import { money, parseBirr } from "@/lib/money";
@@ -50,6 +51,10 @@ export function PosView() {
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState<MemberSummary | null>(null);
+  const [company, setCompany] = useState<CompanySummary | null>(null);
+  const [buyer, setBuyer] = useState<"person" | "company">("person");
+  const [coupon, setCoupon] = useState<PromotionOffer | null>(null);
+  const [couponCode, setCouponCode] = useState("");
   const [saleDiscount, setSaleDiscount] = useState("");
   const [discountReason, setDiscountReason] = useState("");
   const [clientRef, setClientRef] = useState(() => crypto.randomUUID());
@@ -58,8 +63,16 @@ export function PosView() {
   const [closing, setClosing] = useState<DrawerSummary | null>(null);
 
   const mayDiscount = can("sales.discount");
-  const priced = useMemo(() => priceLines(lines, parseBirr(saleDiscount) ?? 0), [lines, saleDiscount]);
-  const hasDiscount = priced.discount > 0;
+  const automatic = catalog.data?.promotions;
+  const priced = useMemo(() => priceLines(lines, parseBirr(saleDiscount) ?? 0, coupon ? [coupon] : (automatic ?? [])), [lines, saleDiscount, coupon, automatic]);
+  const hasDiscount = priced.discount > (priced.promotion?.amount ?? 0);
+  const findCoupon = useMutation({
+    mutationFn: (code: string) => api<PromotionOffer>(`/pos/coupons/${encodeURIComponent(code)}`),
+    onSuccess: (offer) => {
+      setCoupon(offer);
+      setCouponCode("");
+    },
+  });
   const tooMuchDiscount = priced.lines.some((l) => l.discount > l.gross);
   const memberFromCart = lines.find((l) => l.kind === "membership")?.owner;
 
@@ -75,7 +88,7 @@ export function PosView() {
     if (existing) return update(existing.key, { quantity: existing.quantity + 1 });
     setLines((ls) => [
       ...ls,
-      { key: crypto.randomUUID(), kind: "product", productId: p.id, name: p.name, unitPrice: p.price, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, quantity: 1, discount: "", max: p.trackStock ? p.onHand : null },
+      { key: crypto.randomUUID(), kind: "product", productId: p.id, name: p.name, unitPrice: p.price, taxRateBp: p.taxRateBp, exciseRateBp: p.exciseRateBp, priceIncludesTax: p.priceIncludesTax, quantity: 1, discount: "", max: p.trackStock ? p.onHand : null },
     ]);
   };
   const addPass = (p: PosCatalog["passes"][number]) =>
@@ -104,6 +117,11 @@ export function PosView() {
   const reset = () => {
     setLines([]);
     setCustomer(null);
+    setCompany(null);
+    setBuyer("person");
+    setCoupon(null);
+    setCouponCode("");
+    findCoupon.reset();
     setSaleDiscount("");
     setDiscountReason("");
     setClientRef(crypto.randomUUID());
@@ -159,11 +177,14 @@ export function PosView() {
   const sale = {
     clientRef,
     memberId: customer?.id ?? memberFromCart?.id ?? null,
+    companyId: company?.id ?? null,
+    promotion: priced.promotion ? { id: priced.promotion.offer.id, code: priced.promotion.offer.code } : null,
     lines: toSaleLines(lines),
     discount: parseBirr(saleDiscount) ?? 0,
     discountReason: hasDiscount ? discountReason.trim() || null : null,
   };
-  const canCharge = lines.length > 0 && !tooMuchDiscount && (!hasDiscount || discountReason.trim().length > 0);
+  const excise = priced.lines.reduce((a, l) => a + l.excise, 0);
+  const canCharge = lines.length > 0 && (buyer === "person" || !!company) && (!coupon || !!priced.promotion) && !tooMuchDiscount && (!hasDiscount || discountReason.trim().length > 0);
 
   return (
     <>
@@ -233,6 +254,34 @@ export function PosView() {
               </Button>
             )}
           </div>
+
+          <div className="flex gap-2">
+            <Chip
+              selected={buyer === "person"}
+              onClick={() => {
+                setBuyer("person");
+                setCompany(null);
+              }}
+            >
+              Person
+            </Chip>
+            <Chip selected={buyer === "company"} onClick={() => setBuyer("company")}>
+              Company
+            </Chip>
+          </div>
+          {buyer === "company" &&
+            (company ? (
+              <div className="flex items-center justify-between rounded-xl bg-pill px-3 py-2 text-sm">
+                <span className="min-w-0 truncate">
+                  <span className="font-medium">{company.name}</span> <span className="font-mono text-hint">TIN {company.tin}</span>
+                </span>
+                <IconButton label="Remove company" className="size-7" onClick={() => setCompany(null)}>
+                  <X />
+                </IconButton>
+              </div>
+            ) : (
+              <CompanyPicker onPick={setCompany} />
+            ))}
 
           {customer ? (
             <div className="flex items-center justify-between rounded-xl bg-pill px-3 py-2 text-sm">
@@ -304,15 +353,57 @@ export function PosView() {
             </div>
           )}
 
+          {lines.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t border-separator pt-4">
+              {coupon ? (
+                <div className="flex items-center justify-between rounded-xl bg-pill px-3 py-2 text-sm">
+                  <span>
+                    Coupon <span className="font-mono font-semibold">{coupon.code}</span>
+                    {!priced.promotion && <span className="block text-xs text-warning">Doesn&apos;t apply to this cart{coupon.minSpend ? ` (from ${money(coupon.minSpend)})` : ""}</span>}
+                  </span>
+                  <IconButton label="Remove coupon" className="size-7" onClick={() => setCoupon(null)}>
+                    <X />
+                  </IconButton>
+                </div>
+              ) : (
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (couponCode.trim()) findCoupon.mutate(couponCode.trim());
+                  }}
+                >
+                  <Input value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} placeholder="Coupon code" aria-label="Coupon code" className="h-9 font-mono text-sm" />
+                  <Button type="submit" variant="secondary" size="sm" loading={findCoupon.isPending} disabled={!couponCode.trim()}>
+                    Apply
+                  </Button>
+                </form>
+              )}
+              {findCoupon.error && !coupon && <p className="text-[13px] text-danger">{(findCoupon.error as ApiError).message}</p>}
+            </div>
+          )}
+
           <dl className="flex flex-col gap-1.5 border-t border-separator pt-4 text-sm">
             <div className="flex justify-between">
               <dt className="text-hint">Subtotal</dt>
               <dd className="tabular">{money(priced.subtotal)}</dd>
             </div>
-            {priced.discount > 0 && (
+            {priced.promotion && (
+              <div className="flex justify-between text-brand-ink">
+                <dt>{priced.promotion.offer.name}</dt>
+                <dd className="tabular">−{money(priced.promotion.amount)}</dd>
+              </div>
+            )}
+            {hasDiscount && (
               <div className="flex justify-between">
                 <dt className="text-hint">Discount</dt>
-                <dd className={cn("tabular", tooMuchDiscount && "font-semibold text-danger")}>−{money(priced.discount)}</dd>
+                <dd className={cn("tabular", tooMuchDiscount && "font-semibold text-danger")}>−{money(priced.discount - (priced.promotion?.amount ?? 0))}</dd>
+              </div>
+            )}
+            {excise > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-hint">Excise (included)</dt>
+                <dd className="tabular">{money(excise)}</dd>
               </div>
             )}
             <div className="flex justify-between">
@@ -330,7 +421,7 @@ export function PosView() {
         </Card>
       </div>
 
-      {checkout && <CheckoutDialog total={priced.total} sale={sale} onClose={() => setCheckout(false)} onDone={reset} />}
+      {checkout && <CheckoutDialog total={priced.total} net={priced.total - priced.tax} sale={sale} onClose={() => setCheckout(false)} onDone={reset} />}
       {closing && <CloseDrawerDialog drawer={closing} onClose={() => setClosing(null)} />}
     </>
   );

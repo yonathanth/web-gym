@@ -21,7 +21,7 @@ const roles: { name: string; description: string; isOwner?: boolean; permissions
     name: "Manager",
     description: "Runs daily operations, approves voids and refunds, closes the day.",
     permissions: [
-      "dashboard.view", "sales.view", "sales.view_all", "sales.create", "sales.discount", "sales.void", "sales.refund", "sales.approve",
+      "dashboard.view", "sales.view", "sales.view_all", "sales.create", "sales.discount", "sales.credit", "sales.debit", "sales.void", "sales.refund", "sales.approve",
       "cash.operate", "cash.view", "cash.manage", "members.view", "members.manage", "checkin.operate",
       "catalog.view", "catalog.manage", "inventory.view", "inventory.receive", "inventory.adjust",
       "finance.view", "expenses.manage", "finance.close", "fiscal.manage", "analytics.view", "reports.export",
@@ -36,7 +36,7 @@ const roles: { name: string; description: string; isOwner?: boolean; permissions
   {
     name: "Accountant",
     description: "Reviews sales, cash and expenses, exports reports.",
-    permissions: ["dashboard.view", "sales.view", "sales.view_all", "cash.view", "finance.view", "expenses.manage", "fiscal.manage", "analytics.view", "reports.export", "inventory.view"],
+    permissions: ["dashboard.view", "sales.view", "sales.view_all", "sales.credit", "cash.view", "finance.view", "expenses.manage", "fiscal.manage", "analytics.view", "reports.export", "inventory.view"],
   },
 ];
 

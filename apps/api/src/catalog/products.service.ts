@@ -19,6 +19,8 @@ function snapshot(p: ProductRow) {
     unit: p.unit,
     sellPrice: p.sellPrice,
     taxRateBp: p.taxRateBp,
+    exciseRateBp: p.exciseRateBp,
+    hsCode: p.hsCode,
     priceIncludesTax: p.priceIncludesTax,
     trackStock: p.trackStock,
     reorderLevel: p.reorderLevel,

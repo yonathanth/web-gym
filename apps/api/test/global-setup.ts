@@ -1,18 +1,14 @@
 import { execSync } from "node:child_process";
-import pg from "pg";
+import { adminQuery, templateFor } from "./test-database.js";
 
 export default async function setup() {
   const url = new URL(process.env.TEST_DATABASE_URL!);
-  const database = url.pathname.slice(1);
-  if (!database.endsWith("_test")) throw new Error(`Refusing to reset non-test database "${database}"`);
+  const template = templateFor(url);
+  await adminQuery(url, `DROP DATABASE IF EXISTS "${template}" WITH (FORCE)`, `CREATE DATABASE "${template}"`);
 
-  const admin = new URL(url);
-  admin.pathname = "/postgres";
-  const client = new pg.Client({ connectionString: admin.toString() });
-  await client.connect();
-  await client.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-  await client.query(`CREATE DATABASE "${database}"`);
-  await client.end();
+  const target = new URL(url);
+  target.pathname = `/${template}`;
+  execSync("npx prisma migrate deploy", { stdio: "ignore", env: { ...process.env, DATABASE_URL: target.toString() } });
 
-  execSync("npx prisma migrate deploy", { stdio: "ignore", env: { ...process.env, DATABASE_URL: url.toString() } });
+  return () => adminQuery(url, `DROP DATABASE IF EXISTS "${template}" WITH (FORCE)`);
 }

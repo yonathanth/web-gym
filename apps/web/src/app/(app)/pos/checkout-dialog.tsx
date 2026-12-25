@@ -1,19 +1,29 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CreateSaleInput, SaleDetail } from "@gym/shared";
+import { addDays, businessToday, withheldAmount, type CreateSaleInput, type SaleDetail } from "@gym/shared";
 import { CheckCircle2, Printer } from "lucide-react";
 import { useState } from "react";
-import { PaymentEditor, rowsTotal, toPayments, type PaymentRow } from "@/components/finance/finance-ui";
-import { Button, ButtonLink } from "@/components/ui";
+import { PaymentEditor, rowsTotal, toPayments, WithholdingFields, withholdingRate, NO_WITHHOLDING, type PaymentRow } from "@/components/finance/finance-ui";
+import { Button, ButtonLink, Chip } from "@/components/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
+import { Field, Input } from "@/components/ui/field";
 import { api, type ApiError } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { birrInput, money } from "@/lib/money";
+import { useCan } from "@/lib/session";
 
-export function CheckoutDialog({ total, sale, onClose, onDone }: { total: number; sale: Omit<CreateSaleInput, "payments" | "cashTendered">; onClose: () => void; onDone: () => void }) {
+export function CheckoutDialog({ total, net, sale, onClose, onDone }: { total: number; net: number; sale: Omit<CreateSaleInput, "payments" | "cashTendered">; onClose: () => void; onDone: () => void }) {
   const client = useQueryClient();
   const [rows, setRows] = useState<PaymentRow[]>([{ method: "cash", amount: birrInput(total), reference: "" }]);
+  const mayCredit = useCan()("sales.credit") && total > 0 && !!(sale.memberId || sale.companyId);
+  const [later, setLater] = useState(false);
+  const [dueDate, setDueDate] = useState(() => addDays(businessToday(), 30));
+  const [withholding, setWithholding] = useState(NO_WITHHOLDING);
+  const rateBp = withholdingRate(withholding);
+  const withheld = rateBp ? withheldAmount(net, rateBp) : 0;
+  const due = total - withheld;
   const [error, setError] = useState<string | null>(null);
 
   const submit = useMutation({
@@ -27,12 +37,24 @@ export function CheckoutDialog({ total, sale, onClose, onDone }: { total: number
     },
   });
 
+  const changeWithholding = (next: typeof withholding) => {
+    const bp = withholdingRate(next);
+    setWithholding(next);
+    setRows((rs) => (rs.length === 1 ? [{ ...rs[0]!, amount: birrInput(total - (bp ? withheldAmount(net, bp) : 0)) }] : rs));
+  };
+
   const pay = () => {
+    if (later) {
+      if (!dueDate) return setError("Pick the date it will be paid");
+      setError(null);
+      return submit.mutate({ ...sale, payments: [], credit: { dueDate } });
+    }
+    if (withholding.on && !rateBp) return setError("Enter a withholding rate like 3");
     const payments = toPayments(rows);
     if (!payments) return setError("Check the payment amounts");
-    if (rowsTotal(rows) !== total) return setError(`The payments must add up to exactly ${money(total)}`);
+    if (rowsTotal(rows) !== due) return setError(`The payments must add up to exactly ${money(due)}`);
     setError(null);
-    submit.mutate({ ...sale, payments });
+    submit.mutate({ ...sale, payments, ...(rateBp ? { withholdingRateBp: rateBp } : {}) });
   };
 
   const done = submit.data;
@@ -58,6 +80,7 @@ export function CheckoutDialog({ total, sale, onClose, onDone }: { total: number
           <CheckCircle2 className="size-12 text-brand-ink" />
           <p className="font-mono text-sm text-hint">{done.number}</p>
           <p className="tabular text-3xl font-bold tracking-tight">{money(done.total)}</p>
+          {done.credit && done.dueDate && <p className="text-sm font-medium text-warning">Not paid yet, due {formatDate(done.dueDate)}</p>}
           {passes.length > 0 && (
             <div className="mt-3 w-full rounded-xl border border-separator p-3 text-left">
               <p className="mb-1 text-sm font-medium">Day pass codes</p>
@@ -79,7 +102,7 @@ export function CheckoutDialog({ total, sale, onClose, onDone }: { total: number
     <Dialog
       open
       onClose={onClose}
-      title={`Charge ${money(total)}`}
+      title={later ? `Sell ${money(total)} on credit` : `Charge ${money(due)}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -93,7 +116,26 @@ export function CheckoutDialog({ total, sale, onClose, onDone }: { total: number
     >
       <div className="flex flex-col gap-4">
         {(error || submit.error) && <Alert tone="danger">{error ?? (submit.error as ApiError).message}</Alert>}
-        {total > 0 && <PaymentEditor rows={rows} onChange={setRows} total={total} />}
+        {mayCredit && (
+          <div className="flex gap-2">
+            <Chip selected={!later} onClick={() => setLater(false)}>
+              Pay now
+            </Chip>
+            <Chip selected={later} onClick={() => setLater(true)}>
+              Pay later
+            </Chip>
+          </div>
+        )}
+        {later ? (
+          <Field label="Payment due" required hint="Record the payment on the sale when the money arrives. Memberships in this sale start right away.">
+            {(p) => <Input {...p} type="date" min={businessToday()} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
+          </Field>
+        ) : (
+          <>
+            {total > 0 && sale.companyId && <WithholdingFields value={withholding} onChange={changeWithholding} amount={withheld} />}
+            {total > 0 && <PaymentEditor rows={rows} onChange={setRows} total={due} />}
+          </>
+        )}
       </div>
     </Dialog>
   );
