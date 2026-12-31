@@ -1,0 +1,38 @@
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	# Browsers opening https://<ip> don't send a server name.
+	default_sni {$SERVER_ADDRESS}
+	pki {
+		ca local {
+			intermediate_lifetime 365d
+		}
+	}
+	log {
+		level WARN
+	}
+}
+
+https://{$SERVER_ADDRESS} {
+	tls {
+		issuer internal {
+			lifetime 90d
+		}
+	}
+	encode zstd gzip
+	header -Server
+
+	request_body {
+		max_size 1MB
+	}
+
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

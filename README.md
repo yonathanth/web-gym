@@ -4,7 +4,8 @@ Sales and management system for a gym: point of sale for retail items, membershi
 
 ## Documents
 
-- [Installing on a Windows server](docs/deployment-windows.md)
+- [Installing on the gym server](docs/deployment-docker.md)
+- [Installing without Docker](docs/deployment-windows.md)
 - [Security document (INSA)](docs/security.md)
 - [Staff guide](docs/user-guide.md)
 - [Roadmap](ROADMAP.md)

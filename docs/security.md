@@ -17,6 +17,7 @@ Shalops Gym Management is the gym's internal staff system: point of sale (retail
 - Only port 443 is reachable from the network, and only on the Private firewall profile. The API, the web server and the database listen on the loopback interface only.
 - TLS certificates come from Caddy's local certificate authority, trusted on each front-desk PC by an administrator.
 - The browser talks only to its own origin. Caddy routes `/api` straight to the API and sets `X-Forwarded-For` from the real connection; the API trusts that header only from loopback.
+- When installed with Docker ([deployment-docker.md](deployment-docker.md)), the parts run in containers on a private Docker network instead of on loopback, and only Caddy publishes a port (443). The API trusts `X-Forwarded-For` only from private network addresses, which only Caddy and the web server can reach it from. Docker Desktop hides the address of each PC, so sessions and the audit log show the same address for everyone; the user, browser and time are still recorded. The general request limit is therefore shared by the whole gym (2,000 per minute); the sign-in limit stays at 10 per minute.
 
 **Technology.** Node.js 22, NestJS 12, Next.js 16, React 19, PostgreSQL 16, Prisma 7. All dependency versions are pinned exactly (`pnpm-lock.yaml`).
 

@@ -33,7 +33,10 @@ import { UsersModule } from "./users/users.module.js";
   imports: [
     ConfigModule,
     LoggerModule.forRootAsync({ inject: [ENV], useFactory: (env: Env) => loggerOptions(env) }),
-    ThrottlerModule.forRoot({ throttlers: [{ name: "default", ttl: 60_000, limit: 300 }] }),
+    ThrottlerModule.forRootAsync({
+      inject: [ENV],
+      useFactory: (env: Env) => ({ throttlers: [{ name: "default", ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }] }),
+    }),
     PrismaModule,
     SecurityModule,
     AuditModule,

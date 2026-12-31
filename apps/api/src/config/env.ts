@@ -11,6 +11,8 @@ const envSchema = z
     API_HOST: z.union([z.ipv4(), z.ipv6(), z.literal("localhost")]).default("127.0.0.1"),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     WEB_ORIGIN: z.url(),
+    TRUST_PROXY: z.enum(["loopback", "uniquelocal"]).default("loopback"),
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(60).max(5000).default(300),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     DATA_ENCRYPTION_KEY: base64Key,
     FISCAL_PROVIDER: z.enum(["none", "manual", "simulator"]).default("none"),

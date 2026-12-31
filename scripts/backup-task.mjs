@@ -41,9 +41,13 @@ status.lastBackupAt = status.at;
 status.lastBackupFile = file ? basename(file) : null;
 status.freeBytes = Number(statfsSync(env.dir).bavail) * Number(statfsSync(env.dir).bsize);
 
-const usb = findUsb();
-status.usbDrive = usb;
-if (!usb) {
+// In Docker the drive is only visible to Windows, so deploy/docker/scripts/backup.ps1 does the copy.
+const usbHere = process.env.BACKUP_USB_PATH !== "off";
+const usb = usbHere ? findUsb() : null;
+if (usbHere) status.usbDrive = usb;
+if (!usbHere) {
+  console.log("the USB copy is made outside the container");
+} else if (!usb) {
   status.error = `No backup drive found. Plug in the USB drive that has ${MARKER} in its top folder.`;
 } else if (file) {
   try {

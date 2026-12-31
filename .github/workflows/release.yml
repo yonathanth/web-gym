@@ -1,0 +1,68 @@
+# Push a tag like v2026.12.31 to publish a version. The gym server installs the newest release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  API: ghcr.io/yonathanth/elevate-api
+  WEB: ghcr.io/yonathanth/elevate-web
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/api.Dockerfile
+          load: true
+          tags: ${{ env.API }}:${{ env.VERSION }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/web.Dockerfile
+          load: true
+          tags: ${{ env.WEB }}:${{ env.VERSION }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+      - name: Start it once before publishing
+        working-directory: deploy/docker
+        run: |
+          {
+            echo "ELEVATE_VERSION=$VERSION"
+            echo "SERVER_ADDRESS=127.0.0.1"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
+            echo "DB_APP_PASSWORD=$(openssl rand -hex 32)"
+            echo "DATA_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+            echo "BACKUP_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+          } > .env
+          docker compose -f compose.yml up -d
+          check() { curl -sfk --retry 30 --retry-delay 2 --retry-all-errors "$1" -o /dev/null; }
+          check https://127.0.0.1/api/health && check https://127.0.0.1/login || { docker compose -f compose.yml logs; exit 1; }
+          docker compose -f compose.yml down -v
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker push "$API:$VERSION"
+          docker push "$WEB:$VERSION"
+          gh release create "$GITHUB_REF_NAME" deploy/docker/scripts/install.ps1 --title "Elevate $VERSION" --notes "On the gym server, double-click **Update Elevate**."

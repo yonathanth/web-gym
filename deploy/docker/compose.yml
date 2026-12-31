@@ -1,0 +1,106 @@
+# Elevate on the gym server. Only Caddy (HTTPS) is reachable from the network.
+name: elevate
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+x-owner-env: &owner-env
+  MIGRATION_DATABASE_URL: postgresql://webgym:${POSTGRES_PASSWORD}@db:5432/webgym?schema=public
+  POSTGRES_USER: webgym
+  POSTGRES_DB: webgym
+  DB_APP_USER: webgym_app
+  DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+  BACKUP_MODE: direct
+  BACKUP_DIR: /backups
+  BACKUP_KEEP_DAYS: "30"
+  BACKUP_STATUS_FILE: /backups/status.json
+  BACKUP_USB_PATH: "off"
+  BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY}
+
+services:
+  db:
+    <<: *common
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: webgym
+      POSTGRES_DB: webgym
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U webgym -d webgym"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  setup:
+    image: ghcr.io/yonathanth/elevate-api:${ELEVATE_VERSION:?missing in .env}
+    command: elevate-setup
+    environment: *owner-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backup:
+    image: ghcr.io/yonathanth/elevate-api:${ELEVATE_VERSION}
+    profiles: [tools]
+    user: root
+    command: node /app/scripts/backup-task.mjs
+    environment: *owner-env
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *common
+    image: ghcr.io/yonathanth/elevate-api:${ELEVATE_VERSION}
+    environment:
+      DATABASE_URL: postgresql://webgym_app:${DB_APP_PASSWORD}@db:5432/webgym?schema=public
+      API_HOST: 0.0.0.0
+      API_PORT: "4000"
+      TRUST_PROXY: uniquelocal
+      # Docker Desktop hides which PC a request came from, so this limit is shared by the whole gym.
+      RATE_LIMIT_PER_MINUTE: "2000"
+      WEB_ORIGIN: ${WEB_ORIGIN:-https://${SERVER_ADDRESS}}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+      FISCAL_PROVIDER: manual
+      BACKUP_STATUS_FILE: /backups/status.json
+    volumes:
+      - ./backups:/backups:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    <<: *common
+    image: ghcr.io/yonathanth/elevate-web:${ELEVATE_VERSION}
+    environment:
+      API_INTERNAL_URL: http://api:4000
+
+  caddy:
+    <<: *common
+    image: caddy:2-alpine
+    environment:
+      SERVER_ADDRESS: ${SERVER_ADDRESS:?missing in .env}
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  db-data:
+  caddy-data:
