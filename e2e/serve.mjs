@@ -56,6 +56,7 @@ const children = [
       DATABASE_URL: dbUrl(APP_USER, appPassword, DB),
       WEB_ORIGIN: origin,
       DATA_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+      FISCAL_PROVIDER: "manual",
       LOG_LEVEL: "warn",
     },
   }),

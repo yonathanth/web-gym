@@ -175,6 +175,7 @@ export type MemberDetail = MemberSummary & {
   emergencyPhone: string | null;
   notes: string | null;
   memberships: MembershipSummary[];
+  pastInvoices: { id: string; number: string; date: string; service: string; amount: number | null }[];
 };
 
 export type FreezeEntry = { id: string; startDate: string; endDate: string; days: number; reason: string; ended: boolean };

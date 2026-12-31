@@ -5,7 +5,7 @@ import { businessToday, PAYMENT_METHODS, type SaleDetail } from "@gym/shared";
 import { ArrowLeft, Ban, FilePlus2, HandCoins, Printer, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { FiscalBadge, fiscalInProgress, FiscalLine } from "@/components/finance/fiscal-ui";
+import { FiscalBadge, fiscalInProgress, FiscalLine, InvoiceLink } from "@/components/finance/fiscal-ui";
 import { SaleStatusBadge } from "@/components/finance/finance-ui";
 import { Badge, Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { api, type ApiError } from "@/lib/api";
@@ -299,9 +299,14 @@ export function SaleDetailView({ id }: { id: string }) {
                 <dd className="font-medium">{s.customer ? <Link href={`/members/${s.customer.id}`} className="hover:underline">{`${s.customer.fullName} · ${s.customer.memberNumber}`}</Link> : s.company ? "—" : "Walk-in"}</dd>
               </div>
               <div>
-                <dt className="text-hint">Fiscal receipt</dt>
+                <dt className="text-hint">{s.fiscal?.manual ? "SantimPay invoice" : "Fiscal receipt"}</dt>
                 <dd>
-                  {s.fiscal ? <FiscalBadge state={s.fiscal.state} test={s.fiscal.test} /> : <Badge>Not sent</Badge>}
+                  {s.fiscal ? <FiscalBadge state={s.fiscal.state} test={s.fiscal.test} manual={s.fiscal.manual} /> : <Badge>Not sent</Badge>}
+                  {s.fiscal?.manual && (
+                    <div className="mt-1">
+                      <InvoiceLink fiscal={s.fiscal} title={`Link ${s.number} to its invoice`} />
+                    </div>
+                  )}
                   {s.fiscal?.irn && <p className="mt-1 font-mono text-xs break-all text-hint">IRN {s.fiscal.irn}</p>}
                   {s.fiscal?.rrnPending && <p className="mt-1 text-xs text-warning">Waiting for the RRN</p>}
                   {s.fiscal?.rrn && <p className="font-mono text-xs break-all text-hint">RRN {s.fiscal.rrn}</p>}

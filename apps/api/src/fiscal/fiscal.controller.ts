@@ -1,7 +1,8 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { fiscalConfirmSchema, fiscalListQuerySchema, fiscalRetrySchema, type FiscalEntry, type FiscalPage, type FiscalSummary } from "@gym/shared";
+import { fiscalConfirmSchema, fiscalLinkSchema, fiscalListQuerySchema, fiscalRetrySchema, type FiscalEntry, type FiscalPage, type FiscalSummary } from "@gym/shared";
 import type { z } from "zod";
-import { RequirePermission } from "../auth/decorators.js";
+import type { AuthContext } from "../auth/auth.types.js";
+import { CurrentAuth, RequireAnyPermission, RequirePermission } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { FiscalService } from "./fiscal.service.js";
 
@@ -33,5 +34,19 @@ export class FiscalController {
   @HttpCode(HttpStatus.OK)
   confirm(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(fiscalConfirmSchema)) body: z.output<typeof fiscalConfirmSchema>): Promise<FiscalEntry> {
     return this.fiscal.confirm(id, body);
+  }
+
+  @RequireAnyPermission("fiscal.manage", "sales.create")
+  @Post(":id/link")
+  @HttpCode(HttpStatus.OK)
+  link(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(fiscalLinkSchema)) body: z.output<typeof fiscalLinkSchema>, @CurrentAuth() auth: AuthContext): Promise<FiscalEntry> {
+    return this.fiscal.link(id, body, auth);
+  }
+
+  @RequirePermission("fiscal.manage")
+  @Post(":id/unlink")
+  @HttpCode(HttpStatus.OK)
+  unlink(@Param("id", ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext): Promise<FiscalEntry> {
+    return this.fiscal.unlink(id, auth);
   }
 }

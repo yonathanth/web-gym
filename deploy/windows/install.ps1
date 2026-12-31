@@ -81,6 +81,7 @@ API_PORT=4000
 API_HOST=127.0.0.1
 WEB_ORIGIN=https://$GymHost
 LOG_LEVEL=info
+FISCAL_PROVIDER=manual
 DATA_ENCRYPTION_KEY=$(RandomSecret 32)
 BACKUP_MODE=direct
 BACKUP_DIR=$Root\data\backups

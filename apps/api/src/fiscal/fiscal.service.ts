@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
-import { formatDebitNoteNumber, formatRefundNumber, formatSaleNumber, formatSaleReceiptNumber, formatWithholdingNumber, type fiscalConfirmSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
+import { formatDebitNoteNumber, formatRefundNumber, formatSaleNumber, formatSaleReceiptNumber, formatWithholdingNumber, MOR_INVOICE_URL, type fiscalConfirmSchema, type fiscalLinkSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
 import { PinoLogger } from "nestjs-pino";
 import QRCode from "qrcode";
 import type { z } from "zod";
+import type { AuthContext } from "../auth/auth.types.js";
 import { AuditService } from "../audit/audit.service.js";
 import { ENV } from "../config/config.module.js";
 import type { Env } from "../config/env.js";
@@ -82,7 +83,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   onApplicationBootstrap() {
-    if (!this.provider || this.env.NODE_ENV === "test") return;
+    if (!this.provider || this.provider.manual || this.env.NODE_ENV === "test") return;
     this.timer = setInterval(() => {
       this.processDue().catch((err: unknown) => this.logger.error({ err }, "Fiscal queue run failed"));
     }, TICK_MS);
@@ -204,12 +205,12 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private async enqueue(tx: Tx, doc: { kind: FiscalDocument["kind"]; reference: string; saleId: string; needsRrn?: boolean; payload: FiscalPayload } & Links) {
     await tx.fiscalDocument.create({
-      data: { ...doc, payload: doc.payload as Prisma.InputJsonValue, total: doc.payload.total, provider: this.provider!.name, test: this.provider!.test },
+      data: { ...doc, needsRrn: !!doc.needsRrn && !this.provider!.manual, payload: doc.payload as Prisma.InputJsonValue, total: doc.payload.total, provider: this.provider!.name, test: this.provider!.test },
     });
   }
 
   async processDue(): Promise<void> {
-    if (!this.provider || this.running) return;
+    if (!this.provider || this.provider.manual || this.running) return;
     this.running = true;
     try {
       const provider = this.provider.name;
@@ -306,6 +307,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
   async retry(id: string, notRegistered: boolean): Promise<FiscalEntry> {
     const doc = await this.find(id);
     this.assertCurrentProvider(doc);
+    if (this.provider?.manual) throw new BadRequestException({ message: "Enter the SantimPay invoice instead.", code: "not_retryable" });
     if (doc.state !== "failed" && doc.state !== "unconfirmed" && doc.state !== "pending") throw new BadRequestException({ message: "There is nothing to send again.", code: "not_retryable" });
     if (doc.state === "unconfirmed" && !notRegistered) {
       throw new BadRequestException({ message: "Check with the provider first: this may already be registered.", code: "check_first" });
@@ -319,6 +321,45 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
     if (doc.state !== "unconfirmed") throw new BadRequestException({ message: "Only an unconfirmed document can be marked as registered.", code: "not_unconfirmed" });
     await this.change(doc, "fiscal.confirm", { ...input, state: "issued", issuedAt: new Date(), lastError: null }, input);
     return this.entry(id);
+  }
+
+  async link(id: string, input: z.output<typeof fiscalLinkSchema>, auth: AuthContext): Promise<FiscalEntry> {
+    const doc = await this.findLinkable(id, auth);
+    if (input.total !== null && input.total !== doc.total) {
+      throw new BadRequestException({ message: `That invoice is for ETB ${(input.total / 100).toFixed(2)}, but this is ETB ${(doc.total / 100).toFixed(2)}.`, code: "total_mismatch" });
+    }
+    const link = { externalId: input.invoiceNumber, irn: input.irn, qr: input.qr };
+    const same = await this.prisma.fiscalDocument.findFirst({
+      where: { provider: doc.provider, kind: doc.kind, id: { not: id }, OR: [{ externalId: link.externalId }, ...(link.irn ? [{ irn: link.irn }] : []), ...(link.qr ? [{ qr: link.qr }] : [])] },
+      select: { reference: true },
+    });
+    if (same) throw new ConflictException({ message: `That SantimPay invoice is already linked to ${same.reference}.`, code: "already_linked" });
+    try {
+      await this.change(doc, "fiscal.link", { ...link, state: "issued", issuedAt: new Date() }, { ...link, previous: doc.externalId });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ConflictException({ message: "That SantimPay invoice was just linked to another sale.", code: "already_linked" });
+      throw e;
+    }
+    return this.entry(id);
+  }
+
+  async unlink(id: string, auth: AuthContext): Promise<FiscalEntry> {
+    const doc = await this.findLinkable(id, auth);
+    if (doc.state !== "issued") throw new BadRequestException({ message: "No SantimPay invoice is linked.", code: "not_linked" });
+    await this.change(doc, "fiscal.unlink", { state: "pending", externalId: null, irn: null, qr: null, issuedAt: null }, { previous: doc.externalId });
+    return this.entry(id);
+  }
+
+  private async findLinkable(id: string, auth: AuthContext) {
+    const { sale, ...doc } = await this.prisma.fiscalDocument.findUniqueOrThrow({ where: { id }, include: { sale: { select: { cashierId: true } } } }).catch(() => {
+      throw new NotFoundException({ message: "Fiscal document not found.", code: "not_found" });
+    });
+    if (!auth.user.permissionSet.has("fiscal.manage")) {
+      if (sale.cashierId !== auth.user.id) throw new NotFoundException({ message: "Fiscal document not found.", code: "not_found" });
+      if (doc.state === "issued") throw new ForbiddenException({ message: "Ask a manager to change a linked invoice.", code: "already_linked" });
+    }
+    if (doc.provider !== "manual") throw new BadRequestException({ message: "This one isn't linked by hand.", code: "not_manual" });
+    return doc;
   }
 
   private async change(doc: FiscalDocument, action: string, data: Prisma.FiscalDocumentUpdateManyMutationInput, detail: object) {
@@ -342,7 +383,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
   async list(q: z.output<typeof fiscalListQuerySchema>): Promise<FiscalPage> {
     const states = { attention: ["failed", "unconfirmed"], waiting: ["pending", "sending"], issued: ["issued"], all: undefined }[q.filter] as FiscalDocument["state"][] | undefined;
     const rows = await this.prisma.fiscalDocument.findMany({
-      where: { ...(states ? { state: { in: states } } : {}), ...(q.cursor ? { id: { lt: q.cursor } } : {}) },
+      where: { ...this.ownOnly(), ...(states ? { state: { in: states } } : {}), ...(q.cursor ? { id: { lt: q.cursor } } : {}) },
       include: { sale: { select: { number: true } } },
       orderBy: { id: "desc" },
       take: q.limit + 1,
@@ -351,16 +392,22 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
     return { entries: page.map(toEntry), nextCursor: rows.length > q.limit ? page.at(-1)!.id : null };
   }
 
+  // Receipts left over from the simulator have nothing to link.
+  private ownOnly() {
+    return this.provider?.manual ? { provider: this.provider.name } : {};
+  }
+
   private async entry(id: string): Promise<FiscalEntry> {
     return toEntry(await this.prisma.fiscalDocument.findUniqueOrThrow({ where: { id }, include: { sale: { select: { number: true } } } }));
   }
 
   async summary(): Promise<FiscalSummary> {
-    const groups = await this.prisma.fiscalDocument.groupBy({ by: ["state"], _count: { _all: true }, _min: { createdAt: true } });
+    const groups = await this.prisma.fiscalDocument.groupBy({ by: ["state"], where: this.ownOnly(), _count: { _all: true }, _min: { createdAt: true } });
     const count = (...states: FiscalDocument["state"][]) => groups.filter((g) => states.includes(g.state)).reduce((a, g) => a + g._count._all, 0);
     const oldest = groups.flatMap((g) => ((g.state === "pending" || g.state === "sending") && g._min.createdAt ? [g._min.createdAt.getTime()] : []));
     return {
       provider: this.provider?.name ?? null,
+      manual: this.provider?.manual ?? false,
       test: this.provider?.test ?? false,
       waiting: count("pending", "sending"),
       attention: count("failed", "unconfirmed"),
@@ -368,6 +415,12 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
     };
   }
 }
+
+const linkInfo = (d: FiscalDocument) => ({
+  manual: d.provider === "manual",
+  invoiceNumber: d.provider === "manual" ? d.externalId : null,
+  verifyUrl: d.qr?.startsWith(MOR_INVOICE_URL) ? d.qr : null,
+});
 
 type EntryRow = FiscalDocument & { sale: { number: number } };
 
@@ -378,6 +431,8 @@ function toEntry(d: EntryRow): FiscalEntry {
     state: d.state,
     reference: d.reference,
     test: d.test,
+    ...linkInfo(d),
+    customer: (d.payload as unknown as FiscalPayload).buyer?.name ?? null,
     sale: { id: d.saleId, number: formatSaleNumber(d.sale.number) },
     total: d.total,
     attempts: d.attempts,
@@ -393,8 +448,10 @@ function toEntry(d: EntryRow): FiscalEntry {
 export async function toFiscalInfo(d: FiscalDocument | null | undefined): Promise<FiscalInfo | null> {
   if (!d) return null;
   return {
+    id: d.id,
     state: d.state,
     test: d.test,
+    ...linkInfo(d),
     irn: d.irn,
     rrn: d.rrn,
     rrnPending: d.state === "issued" && d.needsRrn && !d.rrn,

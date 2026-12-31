@@ -29,6 +29,16 @@ What you see depends on your role. If a page says "You don't have access to this
 
 Discounts need permission and a reason. Promotions apply by themselves; if the customer has a coupon, type the code in the cart and click **Apply**. One promotion or coupon applies per sale.
 
+### Linking the SantimPay invoice
+
+This system and SantimPay don't talk to each other, so every sale is made in both.
+
+1. Finish the sale here, then make the same sale in SantimPay.
+2. On the "Sale complete" screen, type the **Doc.No** from the SantimPay receipt. If you have a barcode scanner, also scan the receipt's QR code; it adds a link to the official invoice.
+3. Click **Link invoice**. The system refuses an invoice that is already used, and a different total when you paste the receipt text.
+
+In a hurry? Click **New sale** and link it later from **Sales**. Refunds, voids and extra charges need their own SantimPay document, linked the same way on the sale's page. Managers see everything still missing under **Finance, Invoices**, and only they can correct a wrong link.
+
 ### Selling to a company
 
 1. In the cart, choose **Company** and pick it by name or TIN. A manager adds new companies under **Companies**.
@@ -89,6 +99,7 @@ Above the approval limit, a manager types their own email and password on your s
   - check-in busy times.
 
   **Excel** downloads the report; **Print / PDF** prints it or saves it as a PDF.
+- **Past members:** **Members, Import** reads the old Excel or CSV list. Match the columns and plans, say how the dates are written (Ethiopian dates work too), check the result, then import. People get their real registration dates, and their paper invoices appear on their page and under **Finance, Paper invoices**. These are kept apart from sales reports. If the dates turn out wrong, remove the import and do it again; that works until one of its members has a new sale, membership or visit.
 - **Users and roles:** create one account per person, choose their role, and disable accounts the day someone leaves. Managers can create and edit Front desk and Accountant accounts and reset their passwords; only the owner can disable accounts or manage managers.
 - **Settings:** business details and TIN for receipts, theme color, default VAT for new items, the refund approval limit, the security policy, and which features are on (check-in at the door is off until you need it).
 - **Audit log:** who did what and when. Run **Verify integrity** weekly; it confirms nobody has altered the log.
@@ -98,5 +109,5 @@ Above the approval limit, a manager types their own email and password on your s
 - Close drawers and the day every day.
 - Never write passwords on the desk or share accounts.
 - Keep the USB backup drive plugged in overnight, and take it off-site once a week as agreed with the owner.
-- Receipts from this system are not fiscal receipts until the fiscal integration is live. Follow the gym's current fiscal procedure.
-- Once it is live, **Finance, Fiscal receipts** shows every invoice, payment receipt, credit note, debit note, withholding receipt and cancellation. Selling never waits for the internet; waiting receipts are sent when it returns. **Refused** means the provider said no: fix the cause, then **Send again**. **Check needed** means the reply was lost: look the sale up in the provider's system first, then either **Enter IRN** or **Send again**.
+- Receipts from this system are not tax receipts. The customer's tax receipt is the one SantimPay prints.
+- If the gym later connects to a fiscal provider directly, **Finance, Invoices** shows every invoice, payment receipt, credit note, debit note, withholding receipt and cancellation. Selling never waits for the internet; waiting receipts are sent when it returns. **Refused** means the provider said no: fix the cause, then **Send again**. **Check needed** means the reply was lost: look the sale up in the provider's system first, then either **Enter IRN** or **Send again**.

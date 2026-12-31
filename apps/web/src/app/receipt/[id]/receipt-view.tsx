@@ -127,7 +127,8 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
         {s.status !== "completed" && <p className="border-t border-dashed border-black py-2 text-center font-bold uppercase">{s.status === "voided" ? "Voided" : "Refunds recorded"}</p>}
         {fiscal && (
           <div className="flex flex-col items-center border-t border-dashed border-black py-2 text-center">
-            <p className="break-all">IRN {fiscal.irn}</p>
+            {fiscal.manual && <p className="font-bold">Tax invoice no. {fiscal.invoiceNumber}</p>}
+            {fiscal.irn && <p className="break-all">IRN {fiscal.irn}</p>}
             {fiscal.rrn && <p className="break-all">RRN {fiscal.rrn}</p>}
             {fiscal.rrnPending && <p>RRN pending</p>}
             {fiscal.qrDataUrl && <img src={fiscal.qrDataUrl} alt="Fiscal QR code" className="mt-1 size-32" />}
@@ -135,8 +136,8 @@ export function ReceiptView({ id, businessName }: { id: string; businessName: st
         )}
         <footer className="border-t border-dashed border-black pt-2 text-center">
           {fiscal?.test && <p className="font-bold">TEST ONLY</p>}
-          {(!fiscal || fiscal.test) && <p className="font-bold">NOT A FISCAL RECEIPT</p>}
-          {(s.fiscal?.state === "pending" || s.fiscal?.state === "sending") && <p>Fiscal number pending</p>}
+          {(!fiscal || fiscal.test || fiscal.manual) && <p className="font-bold">NOT A FISCAL RECEIPT</p>}
+          {!s.fiscal?.manual && (s.fiscal?.state === "pending" || s.fiscal?.state === "sending") && <p>Fiscal number pending</p>}
           {settings?.receipt.footer && <p className="whitespace-pre-line">{settings.receipt.footer}</p>}
         </footer>
       </article>

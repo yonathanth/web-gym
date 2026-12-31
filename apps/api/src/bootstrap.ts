@@ -9,6 +9,7 @@ export function configureApp(app: INestApplication, env: Env) {
   const express = app as NestExpressApplication;
   express.disable("x-powered-by");
   express.set("trust proxy", "loopback");
+  express.useBodyParser("json", { limit: "900kb", type: (req: { url?: string }) => !!req.url?.startsWith("/api/imports/") });
   express.useBodyParser("json", { limit: "100kb" });
   express.useBodyParser("urlencoded", { limit: "100kb", extended: false });
 

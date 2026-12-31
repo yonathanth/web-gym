@@ -63,6 +63,7 @@ model User {
   cashMovements   CashMovement[]    @relation("CashMovementBy")
   expenses        Expense[]         @relation("ExpenseBy")
   daysClosed      BusinessDay[]     @relation("DayClosedBy")
+  memberImports   MemberImport[]    @relation("MemberImportBy")
 
   @@map("users")
 }
@@ -372,9 +373,13 @@ model Member {
   seats            MembershipMember[]
   checkIns         CheckIn[]
   sales            Sale[]
+  importId         String?            @map("import_id") @db.Uuid
+  import           MemberImport?      @relation(fields: [importId], references: [id], onDelete: Restrict)
+  pastInvoices     PastInvoice[]
 
   @@index([fullName])
   @@index([phone])
+  @@index([importId])
   @@map("members")
 }
 
@@ -411,9 +416,13 @@ model Membership {
   freezes       MembershipFreeze[]
   checkIns      CheckIn[]
   saleLines     SaleLine[]
+  importId      String?            @map("import_id") @db.Uuid
+  import        MemberImport?      @relation(fields: [importId], references: [id], onDelete: Restrict)
+  pastInvoices  PastInvoice[]
 
   @@index([ownerId])
   @@index([state, endDate])
+  @@index([importId])
   @@map("memberships")
 }
 
@@ -956,4 +965,39 @@ model BusinessDay {
   closedBy   User     @relation("DayClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
 
   @@map("business_days")
+}
+
+model MemberImport {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  fileName     String        @map("file_name")
+  summary      Json
+  createdById  String        @map("created_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at")
+  undoneAt     DateTime?     @map("undone_at")
+  createdBy    User          @relation("MemberImportBy", fields: [createdById], references: [id], onDelete: Restrict)
+  members      Member[]
+  memberships  Membership[]
+  pastInvoices PastInvoice[]
+
+  @@map("member_imports")
+}
+
+model PastInvoice {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  importId     String       @map("import_id") @db.Uuid
+  memberId     String       @map("member_id") @db.Uuid
+  membershipId String?      @map("membership_id") @db.Uuid
+  number       String
+  date         DateTime     @db.Date
+  service      String
+  amount       Int?
+  import       MemberImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  membership   Membership?  @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+
+  @@unique([memberId, number])
+  @@index([date])
+  @@index([number])
+  @@index([importId])
+  @@map("past_invoices")
 }

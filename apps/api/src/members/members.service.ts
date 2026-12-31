@@ -22,6 +22,7 @@ type Input = z.output<typeof memberSchema>;
 
 const memberInclude = {
   seats: { where: { removedAt: null }, include: { membership: { include: membershipInclude } } },
+  pastInvoices: { orderBy: { date: "desc" } },
   checkIns: { where: { allowed: true }, orderBy: { at: "desc" }, take: 1, select: { at: true } },
 } satisfies Prisma.MemberInclude;
 
@@ -107,6 +108,7 @@ export class MembersService {
       memberships: m.seats
         .map((s) => toMembershipSummary(s.membership, today))
         .sort((a, b) => (a.endDate < b.endDate ? 1 : -1)),
+      pastInvoices: m.pastInvoices.map((i) => ({ id: i.id, number: i.number, date: isoDate(i.date), service: i.service, amount: i.amount })),
     };
   }
 

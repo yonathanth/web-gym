@@ -5,7 +5,7 @@ import { FISCAL_FILTERS, FISCAL_KINDS, type FiscalEntry, type FiscalFilter, type
 import { FileCheck2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { FiscalBadge } from "@/components/finance/fiscal-ui";
+import { FiscalBadge, InvoiceLink } from "@/components/finance/fiscal-ui";
 import { Alert, Button, Chip, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
@@ -74,22 +74,29 @@ function ActionDialog({ action, onClose }: { action: Action; onClose: () => void
 
 export function FiscalView() {
   const can = useCan();
-  const [filter, setFilter] = useState<FiscalFilter>("all");
+  const [chosen, setFilter] = useState<FiscalFilter | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const summary = useQuery({ queryKey: ["fiscal", "summary"], queryFn: () => api<FiscalSummary>("/fiscal/summary"), refetchInterval: 10_000 });
+  const s = summary.data;
+  const manual = !!s?.manual;
+  const filter = chosen ?? (manual ? "waiting" : "all");
+  const filters = manual ? ([["waiting", "Not linked"], ["issued", "Linked"], ["all", "All"]] as [FiscalFilter, string][]) : FILTERS;
   const list = useInfiniteQuery({
     queryKey: ["fiscal", "list", filter],
     queryFn: ({ pageParam }) => api<FiscalPage>(`/fiscal?filter=${filter}${pageParam ? `&cursor=${pageParam}` : ""}`),
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: 10_000,
+    enabled: !!s,
   });
   const rows = list.data?.pages.flatMap((p) => p.entries) ?? [];
-  const s = summary.data;
 
   return (
     <>
-      <PageHeader title="Fiscal receipts" subtitle="Every sale and refund is sent to the fiscal provider in the background. Selling never waits for it." />
+      <PageHeader
+        title={manual ? "SantimPay invoices" : "Fiscal receipts"}
+        subtitle={manual ? "Make each invoice in SantimPay, then link it to the sale here. Anything not linked is still missing its invoice." : "Every sale and refund is sent to the fiscal provider in the background. Selling never waits for it."}
+      />
       <div className="mb-4 flex flex-col gap-3">
         {s && !s.provider && <Alert title="No fiscal provider connected">Sales are not being sent. Follow the gym&apos;s current fiscal procedure.</Alert>}
         {s?.test && (
@@ -105,17 +112,17 @@ export function FiscalView() {
         {list.error && <Alert tone="danger">{(list.error as ApiError).message}</Alert>}
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
-        {FILTERS.map(([key, label]) => (
+        {filters.map(([key, label]) => (
           <Chip key={key} selected={filter === key} onClick={() => setFilter(key)}>
             {label}
             {key === "attention" && s?.attention ? ` (${s.attention})` : key === "waiting" && s?.waiting ? ` (${s.waiting})` : ""}
           </Chip>
         ))}
       </div>
-      {list.isLoading ? (
+      {list.isPending ? (
         <Skeleton className="h-96 rounded-2xl" />
       ) : !rows.length ? (
-        <EmptyState icon={<FileCheck2 />} title="Nothing here" body={filter === "attention" ? "No fiscal receipts need checking." : undefined} />
+        <EmptyState icon={<FileCheck2 />} title={manual && filter === "waiting" ? "Everything is linked" : "Nothing here"} body={filter === "attention" ? "No fiscal receipts need checking." : undefined} />
       ) : (
         <>
           <Table>
@@ -134,7 +141,7 @@ export function FiscalView() {
                 <Tr key={e.id}>
                   <Td>
                     <span className="font-mono font-medium whitespace-nowrap">{e.reference}</span>
-                    <p className="text-xs text-hint">{FISCAL_KINDS[e.kind]}</p>
+                    <p className="text-xs text-hint">{[FISCAL_KINDS[e.kind], e.customer].filter(Boolean).join(" · ")}</p>
                   </Td>
                   <Td>
                     {can("sales.view") ? (
@@ -148,7 +155,7 @@ export function FiscalView() {
                   <Td>{formatDateTime(e.createdAt)}</Td>
                   <Td className="tabular text-right whitespace-nowrap">{money(e.total)}</Td>
                   <Td className="max-w-sm">
-                    <FiscalBadge state={e.state} test={e.test} />
+                    <FiscalBadge state={e.state} test={e.test} manual={e.manual} />
                     {e.irn && <p className="mt-1 truncate font-mono text-xs text-hint" title={e.irn}>{e.irn}</p>}
                     {e.lastError && <p className="mt-1 text-xs text-hint">{e.lastError}</p>}
                     {e.nextAttemptAt && e.attempts > 0 && (
@@ -164,7 +171,8 @@ export function FiscalView() {
                           Enter IRN
                         </Button>
                       )}
-                      {(e.state === "failed" || e.state === "unconfirmed" || (e.state === "pending" && e.attempts > 0)) && (
+                      {e.manual && <InvoiceLink fiscal={e} title={`Link ${e.reference} to its invoice`} />}
+                      {!e.manual && (e.state === "failed" || e.state === "unconfirmed" || (e.state === "pending" && e.attempts > 0)) && (
                         <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "resend", entry: e })}>
                           Send again
                         </Button>

@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { MemberForm } from "./member-form";
 import { MemberStatusBadge } from "./member-ui";
-import { Button, Chip, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
+import { Button, ButtonLink, Chip, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/field";
@@ -52,6 +52,11 @@ export function MembersView() {
         subtitle="Everyone with a membership, past or present."
         actions={
           <div className="flex flex-wrap gap-2">
+            {can("settings.manage") && (
+              <ButtonLink href="/members/import" variant="secondary">
+                <FileSpreadsheet /> Import
+              </ButtonLink>
+            )}
             {can("members.export") && <ExportMembers />}
             {can("members.manage") && (
               <Button variant="brand" onClick={() => setAdding(true)}>

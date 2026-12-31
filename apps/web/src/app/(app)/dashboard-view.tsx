@@ -55,7 +55,12 @@ export function DashboardView() {
           Check them in <Link href="/finance/fiscal" className="font-medium underline">Fiscal receipts</Link>.
         </Alert>
       )}
-      {fiscal?.oldestWaitingAt && isOverdue(fiscal.oldestWaitingAt) && (
+      {fiscal?.manual && fiscal.waiting > 0 && (
+        <Alert tone="warning" title={`${fiscal.waiting} sale${fiscal.waiting === 1 ? " isn't" : "s or refunds aren't"} linked to a SantimPay invoice`}>
+          Link them in <Link href="/finance/fiscal" className="font-medium underline">Invoices</Link>.
+        </Alert>
+      )}
+      {!fiscal?.manual && fiscal?.oldestWaitingAt && isOverdue(fiscal.oldestWaitingAt) && (
         <Alert tone="warning" title="Sales are waiting for their fiscal receipt">
           The oldest is from {timeAgo(fiscal.oldestWaitingAt)}. Check the internet connection, then <Link href="/finance/fiscal" className="font-medium underline">Fiscal receipts</Link>.
         </Alert>

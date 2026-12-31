@@ -47,6 +47,8 @@ export type FiscalResult = { irn: string; rrn: string | null; qr: string | null;
 export interface FiscalProvider {
   readonly name: string;
   readonly test: boolean;
+  // Nothing is sent: staff issue the invoice in the provider's own system and record its number here.
+  readonly manual?: boolean;
   submit(request: FiscalRequest): Promise<FiscalResult>;
   // "unsupported" when the provider can't be asked by our reference; a person then has to check.
   find(reference: string): Promise<FiscalResult | "not_found" | "unsupported">;

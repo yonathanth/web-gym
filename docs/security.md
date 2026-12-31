@@ -179,7 +179,7 @@ Migrations and backups use the separate owner account (`webgym`). Verified by co
 |---|---|
 | Two-step sign-in default | Off by default so a new installation can be set up without a phone. Recommended: turn on "Require two-step sign-in for admins" in Settings, Security policy, before going live. |
 | Payment references | Optional for non-cash payments to keep the front desk fast; reconciliation against telebirr and bank statements then relies on amount and time when a reference is missing. |
-| Fiscal receipts | Not yet integrated. Receipts are marked "NOT A FISCAL RECEIPT"; sales are recorded and ready to be submitted once the accredited provider (SantimPay) confirms its API. |
+| Fiscal receipts | Issued by staff in the accredited provider's own system (SantimPay). Each sale here is linked by hand to its invoice number; the two systems exchange no data. Receipts here are marked "NOT A FISCAL RECEIPT". |
 | Breached-password check | Uses a built-in list of common and local passwords, not a full breach corpus (no internet lookups by design). |
 | Local certificate authority | Suitable for a closed LAN; each PC trusts it manually. The root key is stored on the server under `C:\WebGym\data\caddy`, readable by administrators only. |
 | Single server | No high availability. Recovery is by restore from the nightly backup; the maximum data loss is one day, less if backups are run more often. |

@@ -15,7 +15,8 @@ import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton } fro
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { money } from "@/lib/money";
 import { useCan } from "@/lib/session";
 
 type CardData = { memberNumber: string; fullName: string; qrDataUrl: string };
@@ -111,6 +112,7 @@ export function MemberDetailView({ id }: { id: string }) {
           <span>
             <span className="font-mono">{m.memberNumber}</span>
             {m.phone ? ` · ${m.phone}` : ""}
+            {` · Registered ${formatDate(m.createdAt)}`}
           </span>
         }
         actions={
@@ -136,6 +138,23 @@ export function MemberDetailView({ id }: { id: string }) {
             <EmptyState icon={<CreditCard />} title="No memberships yet" body={can("members.manage") ? "Create one, then take payment at the point of sale." : undefined} />
           ) : (
             m.memberships.map((ms) => <MembershipCard key={ms.id} membership={ms} currentMemberId={m.id} />)
+          )}
+
+          {m.pastInvoices.length > 0 && (
+            <Card>
+              <CardHeader title="Paper invoices" description="From before this system." />
+              <ul className="flex flex-col gap-2 text-sm">
+                {m.pastInvoices.map((i) => (
+                  <li key={i.id} className="flex items-center justify-between gap-3">
+                    <span>
+                      <span className="font-mono font-medium">{i.number}</span>
+                      <span className="text-hint">{` · ${[formatDate(i.date), i.service].filter(Boolean).join(" · ")}`}</span>
+                    </span>
+                    <span className="tabular">{i.amount === null ? "—" : money(i.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           )}
 
           {checkIn && (

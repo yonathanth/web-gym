@@ -12,7 +12,8 @@ export default function FinanceLayout({ children }: { children: ReactNode }) {
     ...(can(["cash.view", "cash.manage"], "any") ? [{ href: "/finance/drawers", label: "Cash drawers" }] : []),
     ...(can(["finance.view", "expenses.manage"], "any") ? [{ href: "/finance/expenses", label: "Expenses" }] : []),
     ...(can("sales.credit") ? [{ href: "/finance/credit", label: "Owed to us" }] : []),
-    ...(can("fiscal.manage") ? [{ href: "/finance/fiscal", label: "Fiscal receipts" }] : []),
+    ...(can("fiscal.manage") ? [{ href: "/finance/fiscal", label: "Invoices" }] : []),
+    ...(can("sales.view_all") ? [{ href: "/finance/past", label: "Paper invoices" }] : []),
   ];
   return (
     <PermissionGate anyOf={["finance.view", "cash.view", "cash.manage", "expenses.manage", "sales.credit", "fiscal.manage"]}>

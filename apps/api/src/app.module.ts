@@ -22,6 +22,7 @@ import { loggerOptions } from "./common/logger.js";
 import { ConfigModule, ENV } from "./config/config.module.js";
 import type { Env } from "./config/env.js";
 import { HealthModule } from "./health/health.module.js";
+import { ImportsModule } from "./imports/imports.module.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
 import { RolesModule } from "./roles/roles.module.js";
 import { SecurityModule } from "./security/security.module.js";
@@ -38,6 +39,7 @@ import { UsersModule } from "./users/users.module.js";
     AuditModule,
     AuthModule,
     HealthModule,
+    ImportsModule,
     SettingsModule,
     UsersModule,
     RolesModule,

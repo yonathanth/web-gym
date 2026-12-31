@@ -5,6 +5,7 @@ import { addDays, businessToday, withheldAmount, type CreateSaleInput, type Sale
 import { CheckCircle2, Printer } from "lucide-react";
 import { useState } from "react";
 import { PaymentEditor, rowsTotal, toPayments, WithholdingFields, withholdingRate, NO_WITHHOLDING, type PaymentRow } from "@/components/finance/finance-ui";
+import { LinkInvoiceForm } from "@/components/finance/link-invoice";
 import { Button, ButtonLink, Chip } from "@/components/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
@@ -25,6 +26,8 @@ export function CheckoutDialog({ total, net, sale, onClose, onDone }: { total: n
   const withheld = rateBp ? withheldAmount(net, rateBp) : 0;
   const due = total - withheld;
   const [error, setError] = useState<string | null>(null);
+  const [linked, setLinked] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
 
   const submit = useMutation({
     mutationFn: (body: CreateSaleInput) => api<SaleDetail>("/sales", { method: "POST", body }),
@@ -59,6 +62,7 @@ export function CheckoutDialog({ total, net, sale, onClose, onDone }: { total: n
 
   const done = submit.data;
   if (done) {
+    const toLink = done.fiscal?.manual && !linked ? done.fiscal.id : null;
     const passes = done.lines.flatMap((l) => l.passes);
     return (
       <Dialog
@@ -70,9 +74,14 @@ export function CheckoutDialog({ total, net, sale, onClose, onDone }: { total: n
             <ButtonLink href={`/receipt/${done.id}`} variant="secondary" target="_blank">
               <Printer /> Receipt
             </ButtonLink>
-            <Button onClick={onDone} autoFocus>
+            <Button variant={toLink ? "secondary" : "primary"} onClick={onDone} autoFocus>
               New sale
             </Button>
+            {toLink && (
+              <Button type="submit" form="link-invoice" loading={linking}>
+                Link invoice
+              </Button>
+            )}
           </>
         }
       >
@@ -81,6 +90,13 @@ export function CheckoutDialog({ total, net, sale, onClose, onDone }: { total: n
           <p className="font-mono text-sm text-hint">{done.number}</p>
           <p className="tabular text-3xl font-bold tracking-tight">{money(done.total)}</p>
           {done.credit && done.dueDate && <p className="text-sm font-medium text-warning">Not paid yet, due {formatDate(done.dueDate)}</p>}
+          {linked && <p className="text-sm font-medium">Linked to SantimPay invoice {linked}</p>}
+          {toLink && (
+            <div className="mt-3 w-full rounded-xl border border-separator p-3">
+              <p className="mb-2 text-left text-sm">Make the invoice in SantimPay, then link it. You can also do this later from the sale.</p>
+              <LinkInvoiceForm id={toLink} formId="link-invoice" onLinked={(e) => setLinked(e.invoiceNumber)} onPending={setLinking} />
+            </div>
+          )}
           {passes.length > 0 && (
             <div className="mt-3 w-full rounded-xl border border-separator p-3 text-left">
               <p className="mb-1 text-sm font-medium">Day pass codes</p>
