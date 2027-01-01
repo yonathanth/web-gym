@@ -144,7 +144,7 @@ export function CheckInDesk() {
                             {m.currentPlan ? ` · ${m.currentPlan}` : ""}
                           </span>
                         </span>
-                        <MemberStatusBadge status={m.status} />
+                        <MemberStatusBadge status={m.status} membership={m.membership} />
                       </button>
                     </li>
                   ))

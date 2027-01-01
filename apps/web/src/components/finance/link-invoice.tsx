@@ -3,15 +3,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { readInvoiceText, type FiscalEntry, type FiscalLinkInput } from "@gym/shared";
 import { useId, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, Chip } from "@/components/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Toggle } from "@/components/ui/field";
 import { api, type ApiError } from "@/lib/api";
 import { money } from "@/lib/money";
 
+const KIND_KEY = "invoice-kind";
+const lastKind = () => typeof window === "undefined" || window.localStorage.getItem(KIND_KEY) !== "santimpay";
+
 export function LinkInvoiceForm({ id, formId, onLinked, onPending }: { id: string; formId: string; onLinked: (e: FiscalEntry) => void; onPending?: (busy: boolean) => void }) {
   const client = useQueryClient();
+  const [paper, setPaper] = useState(lastKind);
+  const [shared, setShared] = useState(false);
   const [scan, setScan] = useState("");
   const [number, setNumber] = useState("");
   const read = readInvoiceText(scan);
@@ -30,6 +35,15 @@ export function LinkInvoiceForm({ id, formId, onLinked, onPending }: { id: strin
     const found = readInvoiceText(text).invoiceNumber;
     if (found) setNumber(found);
   };
+  const pick = (next: boolean) => {
+    window.localStorage.setItem(KIND_KEY, next ? "paper" : "santimpay");
+    setPaper(next);
+    setNumber("");
+    setScan("");
+    setShared(false);
+    link.reset();
+  };
+  const pageUsed = paper && (link.error as ApiError | null)?.code === "page_used";
   const unread = !!scan.trim() && !read.qr && !read.irn && !read.invoiceNumber;
 
   return (
@@ -38,14 +52,21 @@ export function LinkInvoiceForm({ id, formId, onLinked, onPending }: { id: strin
       className="flex flex-col gap-3 text-left"
       onSubmit={(e) => {
         e.preventDefault();
-        if (number.trim() && !unread) link.mutate({ invoiceNumber: number, irn: read.irn, qr: read.qr, total: read.total });
+        if (!number.trim()) return;
+        if (paper) link.mutate({ paper, invoiceNumber: number, shared });
+        else if (!unread) link.mutate({ paper, invoiceNumber: number, irn: read.irn, qr: read.qr, total: read.total });
       }}
     >
+      <div className="flex gap-2">
+        <Chip selected={paper} onClick={() => pick(true)}>Paper invoice</Chip>
+        <Chip selected={!paper} onClick={() => pick(false)}>SantimPay</Chip>
+      </div>
       {link.error && <Alert tone="danger">{(link.error as ApiError).message}</Alert>}
-      <Field label="SantimPay invoice number" required hint="Printed as Doc.No on the SantimPay receipt">
-        {(p) => <Input {...p} value={number} onChange={(e) => setNumber(e.target.value)} className="font-mono" autoComplete="off" maxLength={40} />}
+      <Field label={paper ? "Page number (FS No.)" : "SantimPay invoice number"} required hint={paper ? "The number printed on the page of the invoice book" : "Printed as Doc.No on the SantimPay receipt"}>
+        {(p) => <Input {...p} value={number} onChange={(e) => (setNumber(paper ? e.target.value.replace(/\D/g, "") : e.target.value), setShared(false))} className="font-mono" autoComplete="off" inputMode={paper ? "numeric" : undefined} maxLength={40} />}
       </Field>
-      <Field
+      {(pageUsed || shared) && <Toggle checked={shared} onChange={setShared} label="This page covers more than one sale" description="Turn this on only if the same page was written for several people." />}
+      {!paper && <Field
         label="Scan the QR code (optional)"
         error={unread ? "That isn't a tax invoice QR code or a SantimPay receipt" : undefined}
         hint={
@@ -66,7 +87,7 @@ export function LinkInvoiceForm({ id, formId, onLinked, onPending }: { id: strin
             autoComplete="off"
           />
         )}
-      </Field>
+      </Field>}
     </form>
   );
 }
@@ -88,7 +109,7 @@ export function LinkInvoiceDialog({ id, title, invoiceNumber, onClose }: { id: s
       open
       onClose={onClose}
       title={title}
-      description={invoiceNumber ? `Now linked to SantimPay invoice ${invoiceNumber}. Enter the right one, or remove the link.` : "Make the invoice in SantimPay, then enter it here."}
+      description={invoiceNumber ? `Now linked to invoice ${invoiceNumber}. Enter the right one, or remove the link.` : "Enter the page number of the paper invoice, or the SantimPay invoice."}
       footer={
         <>
           {invoiceNumber && (

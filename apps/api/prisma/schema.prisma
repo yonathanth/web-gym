@@ -987,7 +987,7 @@ model PastInvoice {
   importId     String       @map("import_id") @db.Uuid
   memberId     String       @map("member_id") @db.Uuid
   membershipId String?      @map("membership_id") @db.Uuid
-  number       String
+  number       String?
   date         DateTime     @db.Date
   service      String
   amount       Int?

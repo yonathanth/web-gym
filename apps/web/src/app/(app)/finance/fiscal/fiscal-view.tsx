@@ -94,8 +94,8 @@ export function FiscalView() {
   return (
     <>
       <PageHeader
-        title={manual ? "SantimPay invoices" : "Fiscal receipts"}
-        subtitle={manual ? "Make each invoice in SantimPay, then link it to the sale here. Anything not linked is still missing its invoice." : "Every sale and refund is sent to the fiscal provider in the background. Selling never waits for it."}
+        title={manual ? "Invoices" : "Fiscal receipts"}
+        subtitle={manual ? "Link each sale to its paper invoice page or its SantimPay invoice. Anything not linked is still missing its invoice." : "Every sale and refund is sent to the fiscal provider in the background. Selling never waits for it."}
       />
       <div className="mb-4 flex flex-col gap-3">
         {s && !s.provider && <Alert title="No fiscal provider connected">Sales are not being sent. Follow the gym&apos;s current fiscal procedure.</Alert>}

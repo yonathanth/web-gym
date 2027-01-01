@@ -11,7 +11,7 @@ import { formatDate } from "@/lib/format";
 import { useCan } from "@/lib/session";
 
 export type Range = { from: string; to: string; preset: PresetKey | "custom" };
-type PresetKey = "today" | "yesterday" | "7d" | "30d" | "month" | "last_month" | "year";
+type PresetKey = "today" | "yesterday" | "7d" | "30d" | "month" | "last_month" | "year" | "12m";
 
 const PRESETS: { key: PresetKey; label: string; range: (today: string) => [string, string] }[] = [
   { key: "today", label: "Today", range: (t) => [t, t] },
@@ -28,6 +28,7 @@ const PRESETS: { key: PresetKey; label: string; range: (today: string) => [strin
     },
   },
   { key: "year", label: "This year", range: (t) => [`${t.slice(0, 4)}-01-01`, t] },
+  { key: "12m", label: "Last 12 months", range: (t) => [addDays(addMonths(t, -12), 1), t] },
 ];
 
 const RangeContext = createContext<{ range: Range; setRange: (r: Range) => void; businessName: string } | null>(null);

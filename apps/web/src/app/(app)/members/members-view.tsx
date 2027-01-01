@@ -1,14 +1,14 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { MemberSummary } from "@gym/shared";
+import { MEMBER_STANDINGS, type MemberStanding, type MemberStats, type MemberSummary } from "@gym/shared";
 import { ChevronRight, FileSpreadsheet, Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { MemberForm } from "./member-form";
 import { MemberStatusBadge } from "./member-ui";
-import { Button, ButtonLink, Chip, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
+import { Button, ButtonLink, EmptyState, PageHeader, Skeleton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/field";
@@ -16,28 +16,59 @@ import { useToast } from "@/components/ui/toast";
 import { api, download, type ApiError } from "@/lib/api";
 import { useCheckInEnabled } from "@/lib/app-settings";
 import { formatDate, timeAgo } from "@/lib/format";
+import { cn } from "@/lib/cn";
 import { useCan } from "@/lib/session";
 
-const FILTERS = [
-  { value: "", label: "All" },
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "No active plan" },
-  { value: "archived", label: "Archived" },
-] as const;
+type Filter = "" | MemberStanding | "archived";
+
+const CARDS: { value: Filter; label: string; dot?: string; optional?: boolean }[] = [
+  { value: "", label: "Total members" },
+  { value: "active", label: MEMBER_STANDINGS.active, dot: "bg-emerald-500" },
+  { value: "expired", label: MEMBER_STANDINGS.expired, dot: "bg-red-500" },
+  { value: "pending_payment", label: MEMBER_STANDINGS.pending_payment, dot: "bg-amber-500" },
+  { value: "frozen", label: MEMBER_STANDINGS.frozen, dot: "bg-sky-600" },
+  { value: "none", label: MEMBER_STANDINGS.none, dot: "bg-neutral-400" },
+  { value: "scheduled", label: MEMBER_STANDINGS.scheduled, dot: "bg-violet-600", optional: true },
+  { value: "archived", label: "Archived", dot: "bg-neutral-300", optional: true },
+];
+
+function StatusCards({ selected, onSelect }: { selected: Filter; onSelect: (f: Filter) => void }) {
+  const stats = useQuery({ queryKey: ["members", "stats"], queryFn: () => api<MemberStats>("/members/stats") });
+  const count = (f: Filter) => stats.data?.[f || "total"];
+  return (
+    <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]">
+      {CARDS.filter((c) => !c.optional || count(c.value) || selected === c.value).map((c) => (
+        <button
+          key={c.value}
+          type="button"
+          aria-pressed={selected === c.value}
+          onClick={() => onSelect(c.value)}
+          className={cn("rounded-2xl border bg-surface p-4 text-left shadow-card transition-colors", selected === c.value ? "border-ink" : "border-separator hover:border-neutral-300")}
+        >
+          <span className="flex items-center gap-2 text-sm text-hint">
+            {c.dot && <span className={cn("size-2 rounded-full", c.dot)} />}
+            {c.label}
+          </span>
+          <span className="tabular mt-1 block text-2xl font-bold tracking-tight text-text">{count(c.value) ?? "—"}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function MembersView() {
   const can = useCan();
   const router = useRouter();
   const toast = useToast();
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<(typeof FILTERS)[number]["value"]>("");
+  const [status, setStatus] = useState<Filter>("");
   const searchParams = useSearchParams();
   const [adding, setAdding] = useState(() => searchParams.get("new") === "1");
   const deferred = useDeferredValue(search.trim());
 
   const params = new URLSearchParams();
   if (deferred) params.set("search", deferred);
-  if (status) params.set("status", status);
+  if (status) params.set(status === "archived" ? "status" : "membership", status);
   const checkIn = useCheckInEnabled();
   const members = useQuery({
     queryKey: ["members", "list", { search: deferred, status }],
@@ -66,17 +97,11 @@ export function MembersView() {
           </div>
         }
       />
+      <StatusCards selected={status} onSelect={setStatus} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-hint" />
           <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, phone or member number" className="pl-10" />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {FILTERS.map((f) => (
-            <Chip key={f.value} selected={status === f.value} onClick={() => setStatus(f.value)}>
-              {f.label}
-            </Chip>
-          ))}
         </div>
       </div>
 
@@ -113,7 +138,7 @@ export function MembersView() {
                 <Td className="tabular">{m.validUntil ? formatDate(m.validUntil) : <span className="text-hint">—</span>}</Td>
                 {checkIn && <Td className="text-hint">{m.lastCheckInAt ? timeAgo(m.lastCheckInAt) : "Never"}</Td>}
                 <Td>
-                  <MemberStatusBadge status={m.status} />
+                  <MemberStatusBadge status={m.status} membership={m.membership} />
                 </Td>
                 <Td>
                   <ChevronRight className="size-4 text-hint-light" />
@@ -128,7 +153,7 @@ export function MembersView() {
         open={adding}
         onClose={() => setAdding(false)}
         title="Add member"
-        description="Next, pick a membership for them on their page."
+        description="Next, you choose their membership."
         footer={
           <>
             <Button variant="secondary" onClick={() => setAdding(false)}>
@@ -146,7 +171,7 @@ export function MembersView() {
             onSaved={(m) => {
               setAdding(false);
               toast(`${m.fullName} added as ${m.memberNumber}`);
-              router.push(`/members/${m.id}`);
+              router.push(`/members/${m.id}?membership=new`);
             }}
           />
         )}

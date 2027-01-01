@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
-import { formatDebitNoteNumber, formatRefundNumber, formatSaleNumber, formatSaleReceiptNumber, formatWithholdingNumber, MOR_INVOICE_URL, type fiscalConfirmSchema, type fiscalLinkSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
+import { formatDebitNoteNumber, formatRefundNumber, formatSaleNumber, formatSaleReceiptNumber, formatWithholdingNumber, MOR_INVOICE_URL, PAPER_PREFIX, type fiscalConfirmSchema, type fiscalLinkSchema, type FiscalEntry, type FiscalInfo, type fiscalListQuerySchema, type FiscalPage, type FiscalSummary } from "@gym/shared";
 import { PinoLogger } from "nestjs-pino";
 import QRCode from "qrcode";
 import type { z } from "zod";
@@ -307,7 +307,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
   async retry(id: string, notRegistered: boolean): Promise<FiscalEntry> {
     const doc = await this.find(id);
     this.assertCurrentProvider(doc);
-    if (this.provider?.manual) throw new BadRequestException({ message: "Enter the SantimPay invoice instead.", code: "not_retryable" });
+    if (this.provider?.manual) throw new BadRequestException({ message: "Link the invoice by hand instead.", code: "not_retryable" });
     if (doc.state !== "failed" && doc.state !== "unconfirmed" && doc.state !== "pending") throw new BadRequestException({ message: "There is nothing to send again.", code: "not_retryable" });
     if (doc.state === "unconfirmed" && !notRegistered) {
       throw new BadRequestException({ message: "Check with the provider first: this may already be registered.", code: "check_first" });
@@ -325,6 +325,7 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async link(id: string, input: z.output<typeof fiscalLinkSchema>, auth: AuthContext): Promise<FiscalEntry> {
     const doc = await this.findLinkable(id, auth);
+    if (input.paper) return this.linkPaper(doc, input);
     if (input.total !== null && input.total !== doc.total) {
       throw new BadRequestException({ message: `That invoice is for ETB ${(input.total / 100).toFixed(2)}, but this is ETB ${(doc.total / 100).toFixed(2)}.`, code: "total_mismatch" });
     }
@@ -343,9 +344,21 @@ export class FiscalService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.entry(id);
   }
 
+  private async linkPaper(doc: FiscalDocument, { invoiceNumber, shared }: { invoiceNumber: string; shared: boolean }): Promise<FiscalEntry> {
+    if (!shared) {
+      const same = await this.prisma.fiscalDocument.findFirst({ where: { provider: doc.provider, kind: doc.kind, id: { not: doc.id }, externalId: invoiceNumber }, select: { reference: true } });
+      const past = same || doc.kind !== "invoice" ? null : await this.prisma.pastInvoice.findFirst({ where: { number: invoiceNumber.slice(PAPER_PREFIX.length) }, select: { member: { select: { fullName: true } } } });
+      const where = same?.reference ?? (past && `${past.member.fullName}'s past payment`);
+      if (where) throw new ConflictException({ message: `Page ${invoiceNumber} is already used for ${where}.`, code: "page_used" });
+    }
+    const link = { externalId: invoiceNumber, irn: null, qr: null };
+    await this.change(doc, "fiscal.link", { ...link, state: "issued", issuedAt: new Date() }, { ...link, shared, previous: doc.externalId });
+    return this.entry(doc.id);
+  }
+
   async unlink(id: string, auth: AuthContext): Promise<FiscalEntry> {
     const doc = await this.findLinkable(id, auth);
-    if (doc.state !== "issued") throw new BadRequestException({ message: "No SantimPay invoice is linked.", code: "not_linked" });
+    if (doc.state !== "issued") throw new BadRequestException({ message: "No invoice is linked.", code: "not_linked" });
     await this.change(doc, "fiscal.unlink", { state: "pending", externalId: null, irn: null, qr: null, issuedAt: null }, { previous: doc.externalId });
     return this.entry(id);
   }

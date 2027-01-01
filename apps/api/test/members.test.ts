@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
-import { addDays, businessToday } from "@gym/shared";
+import { addDays, businessToday, type MemberStats, type MemberSummary } from "@gym/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DayPassesService } from "../src/members/day-passes.service.js";
 import { MembershipsService } from "../src/members/memberships.service.js";
@@ -53,6 +53,28 @@ describe("memberships, day passes and check-in", () => {
   }
 
   const checkIn = (body: Record<string, unknown>) => desk.post("/check-ins", { area: "gym", ...body });
+
+  it("counts members by where they stand and lists each group", async () => {
+    const stats = async () => (await desk.get("/members/stats")).body as MemberStats;
+    const before = await stats();
+    const p = await plan({ name: "Counted plan", kind: "single" });
+    const [none, unpaid, active, expired, gone] = await Promise.all(["None", "Unpaid", "Paid", "Lapsed", "Gone"].map((n) => member(`Count ${n}`)));
+    await sell(p.id, unpaid!.id);
+    await pay((await sell(p.id, active!.id)).id);
+    const old = await sell(p.id, expired!.id);
+    await pay(old.id);
+    await prisma.membership.update({ where: { id: old.id }, data: { startDate: dbDate(addDays(today, -40)), endDate: dbDate(addDays(today, -10)) } });
+    await desk.post(`/members/${gone!.id}/archive`);
+
+    const after = await stats();
+    const added = Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - before[k as keyof MemberStats]]));
+    expect(added).toEqual({ total: 4, archived: 1, active: 1, frozen: 0, scheduled: 0, pending_payment: 1, expired: 1, none: 1 });
+    for (const [group, m] of [["none", none], ["pending_payment", unpaid], ["active", active], ["expired", expired]] as const) {
+      const listed = (await desk.get(`/members?membership=${group}`)).body as MemberSummary[];
+      expect(listed).toHaveLength(after[group]);
+      expect(listed.map((x) => x.id)).toContain(m!.id);
+    }
+  });
 
   it("validates plans", async () => {
     expect((await desk.post("/catalog/plans", { name: "Bad group", kind: "group", maxMembers: 1, durationValue: 1, durationUnit: "month", price: 1, access: ["gym"] })).status).toBe(400);

@@ -21,6 +21,7 @@ import {
   type Dashboard,
   type GroupBy,
   type MembershipReport,
+  type PastTotals,
   type Permission,
   type PaymentMethod,
   type ProductRow,
@@ -37,7 +38,7 @@ import { FiscalService } from "../fiscal/fiscal.service.js";
 import { SettlementService } from "../sales/settlement.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
-type DayFacts = { totals: Totals; payments: Record<PaymentMethod, number>; expenses: number };
+type DayFacts = { totals: Totals; payments: Record<PaymentMethod, number>; expenses: number; past: PastTotals };
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 
@@ -80,11 +81,15 @@ export class AnalyticsService {
       SELECT business_date AS d, sum(amount)::bigint AS amount
       FROM expenses WHERE business_date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
 
+    const past = await this.prisma.$queryRaw<{ d: Date; c: number; amount: bigint }[]>`
+      SELECT date AS d, count(*)::int AS c, sum(amount)::bigint AS amount
+      FROM past_invoices WHERE amount IS NOT NULL AND date BETWEEN ${from}::date AND ${to}::date GROUP BY 1`;
+
     const map = new Map<string, DayFacts>();
     const at = (d: Date) => {
       const key = isoDate(d);
       let f = map.get(key);
-      if (!f) map.set(key, (f = { totals: zeroTotals(), payments: emptyByMethod(), expenses: 0 }));
+      if (!f) map.set(key, (f = { totals: zeroTotals(), payments: emptyByMethod(), expenses: 0, past: { count: 0, total: 0 } }));
       return f;
     };
     for (const r of sales) {
@@ -110,6 +115,7 @@ export class AnalyticsService {
     for (const r of refundCost) at(r.d).totals.cost -= n(r.cost);
     for (const r of payments) at(r.d).payments[r.method] += n(r.amount);
     for (const r of expenses) at(r.d).expenses = n(r.amount);
+    for (const r of past) at(r.d).past = { count: r.c, total: n(r.amount) };
     for (const f of map.values()) finish(f.totals);
     return map;
   }
@@ -122,23 +128,28 @@ export class AnalyticsService {
 
   async sales(from: string, to: string, groupBy: GroupBy): Promise<SalesReport> {
     const facts = await this.facts(from, to);
-    const buckets = new Map(periodsIn(from, to, groupBy).map((p) => [p, zeroTotals()]));
+    const buckets = new Map(periodsIn(from, to, groupBy).map((p) => [p, { totals: zeroTotals(), past: 0 }]));
     let expenses = 0;
+    const past = { count: 0, total: 0 };
     const byMethod = emptyByMethod();
     for (const [date, f] of facts) {
       const key = periodStart(date, groupBy);
-      buckets.set(key, addTotals(buckets.get(key) ?? zeroTotals(), f.totals));
+      const bucket = buckets.get(key);
+      buckets.set(key, { totals: addTotals(bucket?.totals ?? zeroTotals(), f.totals), past: (bucket?.past ?? 0) + f.past.total });
       expenses += f.expenses;
+      past.count += f.past.count;
+      past.total += f.past.total;
       for (const m of Object.keys(byMethod) as PaymentMethod[]) byMethod[m] += f.payments[m];
     }
-    const [byCategory, byStaff, topProducts] = await Promise.all([this.categories(from, to), this.staff(from, to), this.products(from, to)]);
+    const [byCategory, byStaff, topProducts, byService] = await Promise.all([this.categories(from, to), this.staff(from, to), this.products(from, to), this.pastByService(from, to)]);
     return {
       from,
       to,
       groupBy,
       totals: this.sumFacts(facts),
       expenses,
-      series: [...buckets].map(([period, t]) => ({ period, ...t })),
+      past: { ...past, byService },
+      series: [...buckets].map(([period, b]) => ({ period, ...b.totals, past: b.past })),
       byCategory,
       byMethod,
       byStaff,
@@ -146,17 +157,26 @@ export class AnalyticsService {
     };
   }
 
+  private async pastByService(from: string, to: string) {
+    const rows = await this.prisma.$queryRaw<{ service: string; c: number; total: bigint }[]>`
+      SELECT coalesce(m.plan_name, p.service) AS service, count(*)::int AS c, sum(p.amount)::bigint AS total
+      FROM past_invoices p LEFT JOIN memberships m ON m.id = p.membership_id
+      WHERE p.amount IS NOT NULL AND p.date BETWEEN ${from}::date AND ${to}::date GROUP BY 1 ORDER BY 3 DESC`;
+    return rows.map((r) => ({ service: r.service, count: r.c, total: n(r.total) }));
+  }
+
   async daily(from: string, to: string): Promise<DailyReport> {
     const facts = await this.facts(from, to);
     const closed = await this.prisma.businessDay.findMany({ where: { date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) } }, select: { date: true } });
     const closedSet = new Set(closed.map((c) => isoDate(c.date)));
     const rows: DailyRow[] = [];
-    const totals = { ...zeroTotals(), payments: emptyByMethod(), expenses: 0 };
+    const totals = { ...zeroTotals(), payments: emptyByMethod(), expenses: 0, past: 0 };
     for (let d = from; d <= to; d = addDays(d, 1)) {
-      const f = facts.get(d) ?? { totals: zeroTotals(), payments: emptyByMethod(), expenses: 0 };
-      rows.push({ date: d, closed: closedSet.has(d), ...f.totals, payments: f.payments, expenses: f.expenses });
+      const f = facts.get(d) ?? { totals: zeroTotals(), payments: emptyByMethod(), expenses: 0, past: { count: 0, total: 0 } };
+      rows.push({ date: d, closed: closedSet.has(d), ...f.totals, payments: f.payments, expenses: f.expenses, past: f.past.total });
       Object.assign(totals, addTotals(totals, f.totals));
       totals.expenses += f.expenses;
+      totals.past += f.past.total;
       for (const m of Object.keys(totals.payments) as PaymentMethod[]) totals.payments[m] += f.payments[m];
     }
     return { from, to, rows, totals };
@@ -393,15 +413,16 @@ export class AnalyticsService {
   }
 
   private async netBetween(from: string, to: string) {
-    const [r] = await this.prisma.$queryRaw<{ sales: bigint; debits: bigint; refunds: bigint; c: number; tax: bigint; dtax: bigint; rtax: bigint }[]>`
+    const [r] = await this.prisma.$queryRaw<{ sales: bigint; debits: bigint; refunds: bigint; c: number; tax: bigint; dtax: bigint; rtax: bigint; past: bigint }[]>`
       SELECT (SELECT coalesce(sum(total), 0) FROM sales WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS sales,
         (SELECT coalesce(sum(total), 0) FROM debit_notes WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS debits,
         (SELECT coalesce(sum(tax), 0) FROM debit_notes WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS dtax,
         (SELECT count(*) FROM sales WHERE business_date BETWEEN ${from}::date AND ${to}::date)::int AS c,
         (SELECT coalesce(sum(tax), 0) FROM sales WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS tax,
         (SELECT coalesce(sum(total), 0) FROM refunds WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS refunds,
-        (SELECT coalesce(sum(tax), 0) FROM refunds WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS rtax`;
-    return { net: n(r?.sales) + n(r?.debits) - n(r?.refunds), saleCount: r?.c ?? 0, tax: n(r?.tax) + n(r?.dtax) - n(r?.rtax) };
+        (SELECT coalesce(sum(tax), 0) FROM refunds WHERE business_date BETWEEN ${from}::date AND ${to}::date)::bigint AS rtax,
+        (SELECT coalesce(sum(amount), 0) FROM past_invoices WHERE date BETWEEN ${from}::date AND ${to}::date)::bigint AS past`;
+    return { net: n(r?.sales) + n(r?.debits) - n(r?.refunds), saleCount: r?.c ?? 0, tax: n(r?.tax) + n(r?.dtax) - n(r?.rtax), past: n(r?.past) };
   }
 
   async dashboard(auth: AuthContext): Promise<Dashboard> {
@@ -435,13 +456,13 @@ export class AnalyticsService {
     const mtd = await this.netBetween(monthStart, today);
     const lastMtd = await this.netBetween(periodStart(sameDayLastMonth, "month"), sameDayLastMonth);
     const facts = await this.facts(addDays(today, -13), today);
-    const last14: { date: string; net: number }[] = [];
-    for (let d = addDays(today, -13); d <= today; d = addDays(d, 1)) last14.push({ date: d, net: facts.get(d)?.totals.net ?? 0 });
+    const last14: { date: string; net: number; past: number }[] = [];
+    for (let d = addDays(today, -13); d <= today; d = addDays(d, 1)) last14.push({ date: d, net: facts.get(d)?.totals.net ?? 0, past: facts.get(d)?.past.total ?? 0 });
     return {
       today: todayNet,
-      yesterday: { net: yesterdayNet.net, saleCount: yesterdayNet.saleCount },
-      monthToDate: { net: mtd.net, saleCount: mtd.saleCount },
-      lastMonthToDate: { net: lastMtd.net },
+      yesterday: { net: yesterdayNet.net, saleCount: yesterdayNet.saleCount, past: yesterdayNet.past },
+      monthToDate: { net: mtd.net, saleCount: mtd.saleCount, past: mtd.past },
+      lastMonthToDate: { net: lastMtd.net, past: lastMtd.past },
       last14,
       byMethodToday: facts.get(today)?.payments ?? emptyByMethod(),
     };

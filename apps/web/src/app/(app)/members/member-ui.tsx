@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { MEMBERSHIP_STATUS_LABELS, type MembershipStatus, type MemberSummary } from "@gym/shared";
+import { MEMBER_STANDINGS, MEMBERSHIP_STATUS_LABELS, type MembershipStatus, type MemberSummary } from "@gym/shared";
 import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -26,10 +26,10 @@ export function MembershipStatusBadge({ status }: { status: MembershipStatus }) 
   );
 }
 
-export function MemberStatusBadge({ status }: { status: MemberSummary["status"] }) {
-  if (status === "active") return <Badge tone="success" dot>Active</Badge>;
+export function MemberStatusBadge({ status, membership }: Pick<MemberSummary, "status" | "membership">) {
   if (status === "archived") return <Badge>Archived</Badge>;
-  return <Badge>No active plan</Badge>;
+  if (membership === "none") return <Badge>{MEMBER_STANDINGS.none}</Badge>;
+  return <MembershipStatusBadge status={membership} />;
 }
 
 export function useMemberSearch(query: string, enabled = true) {
@@ -99,7 +99,7 @@ export function MemberPicker({ onPick, exclude = [], placeholder = "Search name,
                     {m.phone ? ` · ${m.phone}` : ""}
                   </span>
                 </span>
-                <MemberStatusBadge status={m.status} />
+                <MemberStatusBadge status={m.status} membership={m.membership} />
               </li>
             ))
           )}

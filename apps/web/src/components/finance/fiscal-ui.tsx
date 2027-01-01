@@ -45,7 +45,7 @@ export function InvoiceLink({ fiscal, title }: { fiscal: Linkable; title: string
       )}
       {allowed && (
         <Button size="sm" variant={linked ? "ghost" : "secondary"} onClick={() => setOpen(true)}>
-          {!linked && <Link2 />} {linked ? "Change" : "Link SantimPay invoice"}
+          {!linked && <Link2 />} {linked ? "Change" : "Link invoice"}
         </Button>
       )}
       {open && <LinkInvoiceDialog id={fiscal.id} title={title} invoiceNumber={fiscal.invoiceNumber} onClose={() => setOpen(false)} />}

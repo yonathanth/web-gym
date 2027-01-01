@@ -34,6 +34,9 @@ export function DashboardView() {
   if (!dash.data) return <Alert tone="danger">{(dash.error as ApiError | null)?.message ?? "Could not load the dashboard."}</Alert>;
   const { money: m, members, stock, cash, fiscal, receivables, system } = dash.data;
   const analytics = can("analytics.view");
+  const income = (x: { net: number; past: number }) => x.net + x.past;
+  const withPast = (past: number) => (past ? ` · ${money(past)} past payments` : "");
+  const pastInChart = m?.last14.some((d) => d.past);
 
   if (!m && !members && !stock && !cash && !receivables && !system && !can("sales.create")) {
     return <EmptyState title="Nothing to show yet" body="Your role doesn't include any dashboard figures. Use the menu to get to your work." />;
@@ -56,7 +59,7 @@ export function DashboardView() {
         </Alert>
       )}
       {fiscal?.manual && fiscal.waiting > 0 && (
-        <Alert tone="warning" title={`${fiscal.waiting} sale${fiscal.waiting === 1 ? " isn't" : "s or refunds aren't"} linked to a SantimPay invoice`}>
+        <Alert tone="warning" title={`${fiscal.waiting} sale${fiscal.waiting === 1 ? " isn't" : "s or refunds aren't"} linked to an invoice`}>
           Link them in <Link href="/finance/fiscal" className="font-medium underline">Invoices</Link>.
         </Alert>
       )}
@@ -82,25 +85,25 @@ export function DashboardView() {
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatCard
               label="Today"
-              value={money(m.today.net)}
-              hint={`${m.today.saleCount} sales${change(m.today.net, m.yesterday.net) ? ` · ${change(m.today.net, m.yesterday.net)} vs yesterday` : ""}`}
+              value={money(income(m.today))}
+              hint={`${m.today.saleCount} sales${withPast(m.today.past)}${change(income(m.today), income(m.yesterday)) ? ` · ${change(income(m.today), income(m.yesterday))} vs yesterday` : ""}`}
               icon={<Wallet />}
             />
-            <StatCard label="Yesterday" value={money(m.yesterday.net)} hint={`${m.yesterday.saleCount} sales`} />
+            <StatCard label="Yesterday" value={money(income(m.yesterday))} hint={`${m.yesterday.saleCount} sales${withPast(m.yesterday.past)}`} />
             <StatCard
               label="This month"
-              value={money(m.monthToDate.net)}
-              hint={change(m.monthToDate.net, m.lastMonthToDate.net) ? `${change(m.monthToDate.net, m.lastMonthToDate.net)} vs same days last month` : `${m.monthToDate.saleCount} sales`}
+              value={money(income(m.monthToDate))}
+              hint={`${change(income(m.monthToDate), income(m.lastMonthToDate)) ? `${change(income(m.monthToDate), income(m.lastMonthToDate))} vs same days last month` : `${m.monthToDate.saleCount} sales`}${withPast(m.monthToDate.past)}`}
             />
             <StatCard label="VAT today" value={money(m.today.tax)} />
           </div>
           <div className="grid gap-6 xl:grid-cols-3">
             <Card className="xl:col-span-2">
-              <CardHeader title="Net sales, last 14 days" aside={analytics ? <MoreLink href="/analytics">Analytics</MoreLink> : undefined} />
+              <CardHeader title={pastInChart ? "Income, last 14 days" : "Net sales, last 14 days"} description={pastInChart ? "Net sales plus imported past payments." : undefined} aside={analytics ? <MoreLink href="/analytics">Analytics</MoreLink> : undefined} />
               <BarChart
-                label="Net sales for each of the last 14 days"
+                label={`${pastInChart ? "Income" : "Net sales"} for each of the last 14 days`}
                 height={200}
-                data={m.last14.map((d) => ({ key: d.date, label: SHORT.format(new Date(`${d.date}T00:00:00Z`)), value: d.net }))}
+                data={m.last14.map((d) => ({ key: d.date, label: SHORT.format(new Date(`${d.date}T00:00:00Z`)), value: income(d) }))}
                 format={money}
                 formatAxis={compactBirr}
                 renderTooltip={(d) => (

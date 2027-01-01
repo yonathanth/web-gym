@@ -23,6 +23,7 @@ export function DailyView() {
   });
   const r = report.data;
   const methods = r ? METHODS.filter((m) => r.totals.payments[m]) : [];
+  const hasPast = !!r?.totals.past;
   const cols = (row: Omit<DailyReport["rows"][number], "date" | "closed">) => (
     <>
       <Td className="tabular text-right">{row.saleCount}</Td>
@@ -36,6 +37,7 @@ export function DailyView() {
         </Td>
       ))}
       <Td className="tabular text-right">{row.expenses ? plainMoney(row.expenses) : "—"}</Td>
+      {hasPast && <Td className="tabular text-right">{row.past ? plainMoney(row.past) : "—"}</Td>}
     </>
   );
 
@@ -67,11 +69,12 @@ export function DailyView() {
                     </Th>
                   ))}
                   <Th className="text-right">Expenses</Th>
+                  {hasPast && <Th className="text-right">Past payments</Th>}
                 </tr>
               </THead>
               <TBody>
                 {[...r.rows].reverse().map((row) => (
-                  <Tr key={row.date} className={row.saleCount || row.refunds || row.expenses ? undefined : "text-hint"}>
+                  <Tr key={row.date} className={row.saleCount || row.refunds || row.expenses || row.past ? undefined : "text-hint"}>
                     <Td className="whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5">
                         {can("finance.view") ? (

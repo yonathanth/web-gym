@@ -29,15 +29,19 @@ What you see depends on your role. If a page says "You don't have access to this
 
 Discounts need permission and a reason. Promotions apply by themselves; if the customer has a coupon, type the code in the cart and click **Apply**. One promotion or coupon applies per sale.
 
-### Linking the SantimPay invoice
+### Linking the invoice
 
-This system and SantimPay don't talk to each other, so every sale is made in both.
+Every sale is linked to its official invoice: a page of the paper invoice book, or a SantimPay invoice.
+
+**Paper invoice:** on the "Sale complete" screen choose **Paper invoice**, type the page number (FS No.) and click **Link invoice**. A page that is already used is refused. If one page was written for several people, turn on **This page covers more than one sale**.
+
+**SantimPay:** this system and SantimPay don't talk to each other, so the sale is made in both.
 
 1. Finish the sale here, then make the same sale in SantimPay.
-2. On the "Sale complete" screen, type the **Doc.No** from the SantimPay receipt. If you have a barcode scanner, also scan the receipt's QR code; it adds a link to the official invoice.
+2. On the "Sale complete" screen choose **SantimPay** and type the **Doc.No** from the SantimPay receipt. If you have a barcode scanner, also scan the receipt's QR code; it adds a link to the official invoice.
 3. Click **Link invoice**. The system refuses an invoice that is already used, and a different total when you paste the receipt text.
 
-In a hurry? Click **New sale** and link it later from **Sales**. Refunds, voids and extra charges need their own SantimPay document, linked the same way on the sale's page. Managers see everything still missing under **Finance, Invoices**, and only they can correct a wrong link.
+In a hurry? Click **New sale** and link it later from **Sales**. Refunds, voids and extra charges need their own document, linked the same way on the sale's page. Managers see everything still missing under **Finance, Invoices**, and only they can correct a wrong link.
 
 ### Selling to a company
 
@@ -55,7 +59,7 @@ The **Sales** page shows your own sales from today, so you can reprint a receipt
 
 ### Memberships
 
-1. **Members:** add the person (name and phone at least).
+1. **Members:** add the person (name and phone at least). The membership window opens by itself.
 2. On the member's page, add a membership on a plan (and the other people for a group plan). It waits as "Waiting for payment".
 3. Sell it at the **Point of sale**. It becomes active when paid. If paid after the planned start date, it starts today. A membership sold on credit becomes active at once.
 
@@ -99,7 +103,7 @@ Above the approval limit, a manager types their own email and password on your s
   - check-in busy times.
 
   **Excel** downloads the report; **Print / PDF** prints it or saves it as a PDF.
-- **Past members:** **Members, Import** reads the old Excel or CSV list. Match the columns and plans, say how the dates are written (Ethiopian dates work too), check the result, then import. People get their real registration dates, and their paper invoices appear on their page and under **Finance, Paper invoices**. These are kept apart from sales reports. If the dates turn out wrong, remove the import and do it again; that works until one of its members has a new sale, membership or visit.
+- **Past members:** **Members, Import** reads the old Excel or CSV list. Match the columns and plans, say how the dates are written (Ethiopian dates work too), check the result, then import. People get their real registration dates, and their payments appear on their page and under **Finance, Past payments**, with or without an invoice number. Past payments count as income on the day they were paid in the dashboard, **Analytics** and the daily report, always shown separately from sales. They are not part of VAT, cash drawers, day closing or staff and product figures. Don't import a payment that was also rung up in this system, or it counts twice. If the dates turn out wrong, remove the import and do it again; that works until one of its members has a new sale, membership or visit.
 - **Users and roles:** create one account per person, choose their role, and disable accounts the day someone leaves. Managers can create and edit Front desk and Accountant accounts and reset their passwords; only the owner can disable accounts or manage managers.
 - **Settings:** business details and TIN for receipts, theme color, default VAT for new items, the refund approval limit, the security policy, and which features are on (check-in at the door is off until you need it).
 - **Audit log:** who did what and when. Run **Verify integrity** weekly; it confirms nobody has altered the log.

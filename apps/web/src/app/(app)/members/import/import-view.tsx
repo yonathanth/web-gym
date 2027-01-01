@@ -71,7 +71,7 @@ export function ImportView() {
 
   const preview = useMutation({ mutationFn: (body: MemberImportInput) => api<ImportPreview>("/imports/members/preview", { method: "POST", body }) });
   const refresh = () => {
-    for (const key of ["imports", "members", "memberships", "past-invoices", "dashboard"]) void client.invalidateQueries({ queryKey: [key] });
+    for (const key of ["imports", "members", "memberships", "past-invoices", "dashboard", "analytics"]) void client.invalidateQueries({ queryKey: [key] });
   };
   const run = useMutation({
     mutationFn: (body: MemberImportInput) => api<MemberImportEntry>("/imports/members", { method: "POST", body }),
@@ -79,7 +79,7 @@ export function ImportView() {
       refresh();
       setSheets([]);
       preview.reset();
-      toast(`${r.summary.newMembers} members and ${r.summary.invoices} paper invoices imported`);
+      toast(`${r.summary.newMembers} members and ${r.summary.invoices} payments imported`);
     },
   });
   const undo = useMutation({
@@ -144,7 +144,7 @@ export function ImportView() {
       <Link href="/members" className="mb-3 inline-flex items-center gap-1 text-sm text-hint hover:text-text">
         <ArrowLeft className="size-4" /> Members
       </Link>
-      <PageHeader title="Import past members" subtitle="Bring in the old Excel list with its real dates and paper invoice numbers. Past invoices stay separate, so today's sales reports don't change." />
+      <PageHeader title="Import past members" subtitle="Bring in the old Excel list with its real dates and payments. The payments count as income on the day they were paid, apart from VAT and cash drawers." />
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader title="1. Choose the file" description="Excel (.xlsx) or CSV, one row per membership or invoice." />
@@ -245,7 +245,7 @@ export function ImportView() {
                       }}
                     >
                       <option value="">Choose a plan</option>
-                      <option value="none">No membership, keep the person and invoice only</option>
+                      <option value="none">No membership, keep the person and payment only</option>
                       {plans.data?.map((x) => (
                         <option key={x.id} value={x.id}>{x.name}</option>
                       ))}
@@ -273,7 +273,7 @@ export function ImportView() {
               {p && (
                 <>
                   <p className="text-sm">
-                    <strong>{p.summary.newMembers}</strong> new members, <strong>{p.summary.existingMembers}</strong> already here, <strong>{p.summary.memberships}</strong> memberships ({p.summary.activeMemberships} still active), <strong>{p.summary.invoices}</strong> paper invoices worth <strong>{money(p.summary.invoiceTotal)}</strong>
+                    <strong>{p.summary.newMembers}</strong> new members, <strong>{p.summary.existingMembers}</strong> already here, <strong>{p.summary.memberships}</strong> memberships ({p.summary.activeMemberships} still active), <strong>{p.summary.invoices}</strong> payments worth <strong>{money(p.summary.invoiceTotal)}</strong>
                     {p.summary.firstDate && `, from ${formatDate(p.summary.firstDate)} to ${formatDate(p.summary.lastDate)}`}.
                   </p>
                   <Notes title={`${countRows(p.errors.length)} can't be imported`} tone="danger" notes={p.errors} />
@@ -328,7 +328,7 @@ export function ImportView() {
                   <FileSpreadsheet className="size-4 text-hint" />
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{h.fileName}</span>
-                    <span className="block text-hint">{`${formatDateTime(h.createdAt)} · ${h.by} · ${h.summary.newMembers} members, ${h.summary.invoices} invoices`}</span>
+                    <span className="block text-hint">{`${formatDateTime(h.createdAt)} · ${h.by} · ${h.summary.newMembers} members, ${h.summary.invoices} payments`}</span>
                   </span>
                   {h.undoneAt ? (
                     <Badge>Removed</Badge>
@@ -352,7 +352,7 @@ export function ImportView() {
           }}
           onConfirm={() => undo.mutate(undoing.id)}
           title={`Remove ${undoing.fileName}?`}
-          description={`This deletes the ${undoing.summary.newMembers} members, ${undoing.summary.memberships} memberships and ${undoing.summary.invoices} paper invoices it added.`}
+          description={`This deletes the ${undoing.summary.newMembers} members, ${undoing.summary.memberships} memberships and ${undoing.summary.invoices} payments it added. The payments also leave the reports.`}
           confirmLabel="Remove import"
           tone="danger"
           loading={undo.isPending}

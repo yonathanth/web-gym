@@ -34,11 +34,12 @@ const SAMPLE = 10;
 
 type Person = { id: string; existing: boolean; fullName: string; phone: string | null; gender: "female" | "male" | null; joined: string };
 type PlannedMembership = { id: string; person: Person; plan: MembershipPlan; price: number; startDate: string; endDate: string };
-type PlannedInvoice = { person: Person; membershipId: string | null; number: string; date: string; service: string; amount: number | null };
+type PlannedInvoice = { person: Person; membershipId: string | null; number: string | null; date: string; service: string; amount: number | null };
 type Plan = { people: Person[]; memberships: PlannedMembership[]; invoices: PlannedInvoice[]; errors: ImportNote[]; warnings: ImportNote[]; sample: ImportPreviewRow[] };
 
 const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 const personKey = (name: string, phone: string | null) => `${nameKey(name)}|${phone ?? ""}`;
+const unnumbered = (personId: string, date: string, service: string, amount: number | null) => `${personId}|${date}|${serviceKey(service)}|${amount}`;
 const midday = (iso: string) => new Date(`${iso}T09:00:00Z`);
 
 @Injectable()
@@ -55,14 +56,14 @@ export class ImportsService {
     if (plans.size !== planIds.length) throw new BadRequestException({ message: "One of the chosen plans no longer exists.", code: "unknown_plan" });
     const planFor = new Map(Object.entries(input.plans).map(([service, id]) => [serviceKey(service), id ? plans.get(id)! : null]));
 
-    const known = await tx.member.findMany({ select: { id: true, fullName: true, phone: true, createdAt: true, pastInvoices: { select: { number: true } }, ownedMemberships: { where: { state: { not: "cancelled" } }, select: { planId: true, startDate: true } } } });
+    const known = await tx.member.findMany({ select: { id: true, fullName: true, phone: true, createdAt: true, pastInvoices: { select: { number: true, date: true, service: true, amount: true } }, ownedMemberships: { where: { state: { not: "cancelled" } }, select: { planId: true, startDate: true } } } });
     const byKey = new Map<string, Person>();
     const usedInvoices = new Set<string>();
     const usedPeriods = new Set<string>();
     for (const m of known) {
       byKey.set(personKey(m.fullName, m.phone ? (readPhone(m.phone) ?? m.phone) : null), { id: m.id, existing: true, fullName: m.fullName, phone: m.phone, gender: null, joined: businessToday(m.createdAt) });
       for (const x of m.ownedMemberships) usedPeriods.add(`${m.id}|${x.planId}|${isoDate(x.startDate)}`);
-      for (const i of m.pastInvoices) usedInvoices.add(`${m.id}|${i.number}`);
+      for (const i of m.pastInvoices) usedInvoices.add(i.number ? `${m.id}|${i.number}` : unnumbered(m.id, isoDate(i.date), i.service, i.amount));
     }
     const phoneOwner = new Map([...byKey.values()].flatMap((p) => (p.phone ? [[readPhone(p.phone) ?? p.phone, p.fullName] as const] : [])));
     const invoiceOwner = new Map<string, string>();
@@ -102,6 +103,9 @@ export class ImportsService {
       const found = byKey.get(key);
       if (found && r.invoiceNumber && usedInvoices.has(`${found.id}|${r.invoiceNumber}`)) problems.push(`Invoice ${r.invoiceNumber} is already recorded for this person.`);
       if (found && plan && startDate && usedPeriods.has(`${found.id}|${plan.id}|${startDate}`)) problems.push(`${plan.name} from ${startDate} is already recorded for this person.`);
+      const paidOn = [invoiced ?? started ?? joined, today].sort()[0]!;
+      const service = r.service || plan?.name || "";
+      if (found && !r.invoiceNumber && amount && usedInvoices.has(unnumbered(found.id, paidOn, service, amount))) problems.push(`The same payment on ${paidOn} is already recorded for this person.`);
       if (problems.length) {
         out.errors.push(note(problems.join(" ")));
         continue;
@@ -120,13 +124,17 @@ export class ImportsService {
         out.memberships.push(membership);
         usedPeriods.add(`${person.id}|${membership.plan.id}|${membership.startDate}`);
       }
+      if (!r.invoiceNumber && amount) {
+        usedInvoices.add(unnumbered(person.id, paidOn, service, amount));
+        out.invoices.push({ person, membershipId: membership?.id ?? null, number: null, date: paidOn, service, amount });
+      }
       if (r.invoiceNumber) {
         const other = invoiceOwner.get(r.invoiceNumber);
         if (other && other !== person.id) warnings.push(`Invoice ${r.invoiceNumber} is also used for someone else.`);
         invoiceOwner.set(r.invoiceNumber, person.id);
         usedInvoices.add(`${person.id}|${r.invoiceNumber}`);
         if (amount === null) warnings.push(`Invoice ${r.invoiceNumber} has no amount.`);
-        out.invoices.push({ person, membershipId: membership?.id ?? null, number: r.invoiceNumber, date: invoiced ?? started ?? joined, service: r.service || plan?.name || "", amount });
+        out.invoices.push({ person, membershipId: membership?.id ?? null, number: r.invoiceNumber, date: paidOn, service, amount });
       }
       if (warnings.length) out.warnings.push(note(warnings.join(" ")));
       if (out.sample.length < SAMPLE) {
@@ -228,7 +236,7 @@ export class ImportsService {
       ? { OR: [{ number: { contains: search, mode: "insensitive" } }, { member: { fullName: { contains: search, mode: "insensitive" } } }, { member: { phone: { contains: search.replace(/\s/g, "") } } }] }
       : {};
     const [rows, all] = await Promise.all([
-      this.prisma.pastInvoice.findMany({ where, include: { member: { select: { id: true, fullName: true, memberNumber: true } } }, orderBy: [{ date: "desc" }, { number: "desc" }], take: 500 }),
+      this.prisma.pastInvoice.findMany({ where, include: { member: { select: { id: true, fullName: true, memberNumber: true } } }, orderBy: [{ date: "desc" }, { number: { sort: "desc", nulls: "last" } }], take: 500 }),
       this.prisma.pastInvoice.aggregate({ where, _count: { _all: true }, _sum: { amount: true } }),
     ]);
     return {

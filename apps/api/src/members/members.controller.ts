@@ -16,6 +16,7 @@ import {
   type DayPassSummary,
   type MemberDetail,
   type MembershipSummary,
+  type MemberStats,
   type MemberSummary,
   type PassProductSummary,
   type PlanSummary,
@@ -111,6 +112,12 @@ export class MembersController {
   @Get()
   list(@Query(new ZodPipe(memberListQuerySchema)) q: z.output<typeof memberListQuerySchema>): Promise<MemberSummary[]> {
     return this.members.list(q);
+  }
+
+  @RequirePermission("members.view")
+  @Get("stats")
+  stats(): Promise<MemberStats> {
+    return this.members.stats();
   }
 
   @RequireAnyPermission("members.view", "checkin.operate")

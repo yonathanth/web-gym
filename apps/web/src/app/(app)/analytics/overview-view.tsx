@@ -30,6 +30,7 @@ export function OverviewView() {
   });
   const r = report.data;
   const t = r?.totals;
+  const past = r?.past.count ? r.past : null;
 
   return (
     <>
@@ -44,7 +45,13 @@ export function OverviewView() {
           <Skeleton className="h-96 rounded-2xl" />
         ) : (
           <div className="flex flex-col gap-6">
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
+            <div className={past ? "grid grid-cols-2 gap-4 lg:grid-cols-4" : "grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6"}>
+              {past && (
+                <>
+                  <StatCard label="Total income" value={money(t.net + past.total)} hint="Net sales plus past payments" />
+                  <StatCard label="Past payments" value={money(past.total)} hint={`${past.count} from before this system · VAT not included in the VAT figure`} />
+                </>
+              )}
               <StatCard label="Net sales" value={money(t.net)} hint={`${t.saleCount} sales · ${money(t.refunds)} refunded`} />
               <StatCard label="Excluding VAT" value={money(t.netExTax)} />
               <StatCard label="VAT" value={money(t.tax)} />
@@ -55,8 +62,8 @@ export function OverviewView() {
 
             <Card>
               <CardHeader
-                title="Net sales"
-                description={rangeLabel(range)}
+                title={past ? "Income" : "Net sales"}
+                description={past ? `${rangeLabel(range)} · net sales plus past payments` : rangeLabel(range)}
                 aside={
                   <div className="flex gap-1.5 print:hidden">
                     {(Object.keys(GROUP_BY) as GroupBy[]).map((g) => (
@@ -68,8 +75,8 @@ export function OverviewView() {
                 }
               />
               <BarChart
-                label={`Net sales by ${groupBy}`}
-                data={r.series.map((p) => ({ key: p.period, label: periodLabel(p.period, groupBy), value: p.net }))}
+                label={`${past ? "Income" : "Net sales"} by ${groupBy}`}
+                data={r.series.map((p) => ({ key: p.period, label: periodLabel(p.period, groupBy), value: p.net + p.past }))}
                 format={money}
                 formatAxis={compactBirr}
                 renderTooltip={(d) => {
@@ -77,9 +84,10 @@ export function OverviewView() {
                   return (
                     <>
                       <p className="text-hint">{groupBy === "week" ? `Week of ${d.label}` : d.label}</p>
-                      <p className="tabular font-semibold">{money(p.net)}</p>
+                      <p className="tabular font-semibold">{money(p.net + p.past)}</p>
                       <p className="tabular text-xs text-hint">
                         {p.saleCount} sales{p.refunds ? ` · ${money(p.refunds)} refunded` : ""}
+                        {p.past ? ` · ${money(p.past)} past payments` : ""}
                       </p>
                     </>
                   );
@@ -95,6 +103,7 @@ export function OverviewView() {
                       <Th className="text-right">Refunds</Th>
                       <Th className="text-right">Net</Th>
                       <Th className="text-right">VAT</Th>
+                      {past && <Th className="text-right">Past payments</Th>}
                     </tr>
                   </THead>
                   <TBody>
@@ -105,12 +114,20 @@ export function OverviewView() {
                         <Td className="tabular text-right">{money(p.refunds)}</Td>
                         <Td className="tabular text-right font-medium">{money(p.net)}</Td>
                         <Td className="tabular text-right">{money(p.tax)}</Td>
+                        {past && <Td className="tabular text-right">{p.past ? money(p.past) : "—"}</Td>}
                       </Tr>
                     ))}
                   </TBody>
                 </Table>
               </details>
             </Card>
+
+            {past && (
+              <Card>
+                <CardHeader title="Past payments by service" description="Imported from the old records. The figures below are sales made in this system." />
+                <HBarList format={money} rows={past.byService.map((s) => ({ key: s.service, label: s.service || "Not stated", value: s.total, hint: `${s.count}` }))} />
+              </Card>
+            )}
 
             <div className="grid gap-6 xl:grid-cols-2">
               <Card>

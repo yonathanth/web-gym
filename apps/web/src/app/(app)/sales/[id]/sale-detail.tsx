@@ -299,7 +299,7 @@ export function SaleDetailView({ id }: { id: string }) {
                 <dd className="font-medium">{s.customer ? <Link href={`/members/${s.customer.id}`} className="hover:underline">{`${s.customer.fullName} · ${s.customer.memberNumber}`}</Link> : s.company ? "—" : "Walk-in"}</dd>
               </div>
               <div>
-                <dt className="text-hint">{s.fiscal?.manual ? "SantimPay invoice" : "Fiscal receipt"}</dt>
+                <dt className="text-hint">{s.fiscal?.manual ? "Invoice" : "Fiscal receipt"}</dt>
                 <dd>
                   {s.fiscal ? <FiscalBadge state={s.fiscal.state} test={s.fiscal.test} manual={s.fiscal.manual} /> : <Badge>Not sent</Badge>}
                   {s.fiscal?.manual && (

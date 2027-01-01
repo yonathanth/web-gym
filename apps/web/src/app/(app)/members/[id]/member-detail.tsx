@@ -5,6 +5,7 @@ import { AREAS, type CheckInEntry, type MemberDetail } from "@gym/shared";
 import { useCheckInEnabled } from "@/lib/app-settings";
 import { Archive, ArchiveRestore, ArrowLeft, CreditCard, Plus, Printer, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EntityActivity } from "../../audit/entity-activity";
 import { MemberForm } from "../member-form";
@@ -79,7 +80,13 @@ export function MemberDetailView({ id }: { id: string }) {
   const can = useCan();
   const client = useQueryClient();
   const toast = useToast();
-  const [creating, setCreating] = useState(false);
+  const router = useRouter();
+  const justAdded = useSearchParams().get("membership") === "new";
+  const [creating, setCreating] = useState(justAdded && can("members.manage"));
+  const closeMembership = () => {
+    setCreating(false);
+    if (justAdded) router.replace(`/members/${id}`);
+  };
   const checkIn = useCheckInEnabled();
   const member = useQuery({ queryKey: ["members", id], queryFn: () => api<MemberDetail>(`/members/${id}`) });
   const visits = useQuery({ queryKey: ["check-ins", "member", id], queryFn: () => api<CheckInEntry[]>(`/check-ins?memberId=${id}&limit=20`), enabled: checkIn && can(["members.view", "checkin.operate"], "any") });
@@ -105,7 +112,7 @@ export function MemberDetailView({ id }: { id: string }) {
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {m.fullName} <MemberStatusBadge status={m.status} />
+            {m.fullName} <MemberStatusBadge status={m.status} membership={m.membership} />
           </span>
         }
         subtitle={
@@ -142,12 +149,12 @@ export function MemberDetailView({ id }: { id: string }) {
 
           {m.pastInvoices.length > 0 && (
             <Card>
-              <CardHeader title="Paper invoices" description="From before this system." />
+              <CardHeader title="Past payments" description="From before this system." />
               <ul className="flex flex-col gap-2 text-sm">
                 {m.pastInvoices.map((i) => (
                   <li key={i.id} className="flex items-center justify-between gap-3">
                     <span>
-                      <span className="font-mono font-medium">{i.number}</span>
+                      <span className={i.number ? "font-mono font-medium" : "font-medium"}>{i.number ?? "No invoice number"}</span>
                       <span className="text-hint">{` · ${[formatDate(i.date), i.service].filter(Boolean).join(" · ")}`}</span>
                     </span>
                     <span className="tabular">{i.amount === null ? "—" : money(i.amount)}</span>
@@ -194,7 +201,7 @@ export function MemberDetailView({ id }: { id: string }) {
         </div>
       </div>
 
-      {creating && <NewMembershipDialog member={m} onClose={() => setCreating(false)} />}
+      {creating && !archived && <NewMembershipDialog member={m} onClose={closeMembership} />}
     </>
   );
 }

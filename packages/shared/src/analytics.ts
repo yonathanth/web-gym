@@ -65,7 +65,9 @@ export type Totals = {
   grossProfit: number;
 };
 
-export type SeriesPoint = Totals & { period: string };
+/** Payments from before the app, brought in by an import. Kept apart from net sales and VAT. */
+export type PastTotals = { count: number; total: number };
+export type SeriesPoint = Totals & { period: string; past: number };
 export type CategoryRow = { key: string; label: string; kind: "product" | "membership" | "day_pass"; quantity: number; net: number; tax: number; total: number; cost: number };
 export type StaffRow = { user: { id: string; fullName: string }; saleCount: number; sales: number; refunds: number; net: number };
 export type ProductRow = { id: string; sku: string; name: string; category: string | null; quantity: number; net: number; tax: number; total: number; cost: number; margin: number };
@@ -76,6 +78,7 @@ export type SalesReport = {
   groupBy: GroupBy;
   totals: Totals;
   expenses: number;
+  past: PastTotals & { byService: { service: string; count: number; total: number }[] };
   series: SeriesPoint[];
   byCategory: CategoryRow[];
   byMethod: Record<PaymentMethod, number>;
@@ -83,7 +86,7 @@ export type SalesReport = {
   topProducts: ProductRow[];
 };
 
-export type DailyRow = Totals & { date: string; closed: boolean; payments: Record<PaymentMethod, number>; expenses: number };
+export type DailyRow = Totals & { date: string; closed: boolean; payments: Record<PaymentMethod, number>; expenses: number; past: number };
 export type DailyReport = { from: string; to: string; rows: DailyRow[]; totals: Omit<DailyRow, "date" | "closed"> };
 
 export type VatRow = { rateBp: number; net: number; tax: number; total: number };
@@ -135,11 +138,11 @@ export type LowStockItem = { id: string; name: string; sku: string; onHand: numb
 export type Dashboard = {
   today: string;
   money: {
-    today: { net: number; saleCount: number; tax: number };
-    yesterday: { net: number; saleCount: number };
-    monthToDate: { net: number; saleCount: number };
-    lastMonthToDate: { net: number };
-    last14: { date: string; net: number }[];
+    today: { net: number; saleCount: number; tax: number; past: number };
+    yesterday: { net: number; saleCount: number; past: number };
+    monthToDate: { net: number; saleCount: number; past: number };
+    lastMonthToDate: { net: number; past: number };
+    last14: { date: string; net: number; past: number }[];
     byMethodToday: Record<PaymentMethod, number>;
   } | null;
   members: { activeMemberships: number; checkInsToday: number; deniedToday: number; expiringWeek: number; pendingPayment: number; expiringSoon: ExpiringMembership[] } | null;

@@ -123,6 +123,6 @@ export type ImportPreviewRow = { row: number; fullName: string; phone: string | 
 export type ImportPreview = { summary: ImportSummary; errors: ImportNote[]; warnings: ImportNote[]; sample: ImportPreviewRow[] };
 export type MemberImportEntry = { id: string; fileName: string; createdAt: string; by: string; undoneAt: string | null; summary: ImportSummary };
 
-export type PastInvoiceEntry = { id: string; number: string; date: string; service: string; amount: number | null; member: { id: string; fullName: string; memberNumber: string } };
+export type PastInvoiceEntry = { id: string; number: string | null; date: string; service: string; amount: number | null; member: { id: string; fullName: string; memberNumber: string } };
 export type PastInvoiceList = { entries: PastInvoiceEntry[]; count: number; total: number };
 export const pastInvoiceQuerySchema = z.object({ search: z.string().trim().max(100).optional() });

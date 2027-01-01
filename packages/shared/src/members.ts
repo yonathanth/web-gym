@@ -68,6 +68,7 @@ export type MemberInput = z.input<typeof memberSchema>;
 export const memberListQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(["active", "inactive", "archived"]).optional(),
+  membership: z.enum(["active", "frozen", "scheduled", "pending_payment", "expired", "none"]).optional(),
 });
 
 export const createMembershipSchema = z.object({
@@ -156,12 +157,25 @@ export type PassProductSummary = {
   issuedCount: number;
 };
 
+/** Where a member stands: their best membership, or none at all. */
+export type MemberStanding = Exclude<MembershipStatus, "cancelled"> | "none";
+export const MEMBER_STANDINGS: Record<MemberStanding, string> = {
+  active: "Active",
+  frozen: "Frozen",
+  scheduled: "Starts later",
+  pending_payment: "Awaiting payment",
+  expired: "Expired",
+  none: "No membership",
+};
+export type MemberStats = { total: number; archived: number } & Record<MemberStanding, number>;
+
 export type MemberSummary = {
   id: string;
   memberNumber: string;
   fullName: string;
   phone: string | null;
   status: "active" | "inactive" | "archived";
+  membership: MemberStanding;
   currentPlan: string | null;
   validUntil: string | null;
   lastCheckInAt: string | null;
@@ -175,7 +189,7 @@ export type MemberDetail = MemberSummary & {
   emergencyPhone: string | null;
   notes: string | null;
   memberships: MembershipSummary[];
-  pastInvoices: { id: string; number: string; date: string; service: string; amount: number | null }[];
+  pastInvoices: { id: string; number: string | null; date: string; service: string; amount: number | null }[];
 };
 
 export type FreezeEntry = { id: string; startDate: string; endDate: string; days: number; reason: string; ended: boolean };

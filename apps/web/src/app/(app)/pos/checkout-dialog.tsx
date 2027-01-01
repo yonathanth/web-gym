@@ -90,10 +90,10 @@ export function CheckoutDialog({ total, net, sale, onClose, onDone }: { total: n
           <p className="font-mono text-sm text-hint">{done.number}</p>
           <p className="tabular text-3xl font-bold tracking-tight">{money(done.total)}</p>
           {done.credit && done.dueDate && <p className="text-sm font-medium text-warning">Not paid yet, due {formatDate(done.dueDate)}</p>}
-          {linked && <p className="text-sm font-medium">Linked to SantimPay invoice {linked}</p>}
+          {linked && <p className="text-sm font-medium">Linked to invoice {linked}</p>}
           {toLink && (
             <div className="mt-3 w-full rounded-xl border border-separator p-3">
-              <p className="mb-2 text-left text-sm">Make the invoice in SantimPay, then link it. You can also do this later from the sale.</p>
+              <p className="mb-2 text-left text-sm">Write the invoice, then enter its number here. You can also do this later from the sale.</p>
               <LinkInvoiceForm id={toLink} formId="link-invoice" onLinked={(e) => setLinked(e.invoiceNumber)} onPending={setLinking} />
             </div>
           )}

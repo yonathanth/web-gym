@@ -6,6 +6,8 @@ import {
   type MemberDetail,
   type memberListQuerySchema,
   type memberSchema,
+  type MemberStanding,
+  type MemberStats,
   type MemberSummary,
 } from "@gym/shared";
 import QRCode from "qrcode";
@@ -16,9 +18,11 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { randomToken } from "../security/crypto.service.js";
 import { membershipInclude, MembershipsService, toMembershipSummary } from "./memberships.service.js";
-import { dbDate, isoDate } from "./status.js";
+import { dbDate, isoDate, membershipStatus, type MembershipLike } from "./status.js";
 
 type Input = z.output<typeof memberSchema>;
+
+const LIST_LIMIT = 500;
 
 const memberInclude = {
   seats: { where: { removedAt: null }, include: { membership: { include: membershipInclude } } },
@@ -39,6 +43,13 @@ function snapshot(m: Input | MemberRow) {
   };
 }
 
+const STANDINGS: MemberStanding[] = ["active", "frozen", "scheduled", "pending_payment", "expired", "none"];
+
+function standing(memberships: MembershipLike[], today: string): MemberStanding {
+  const held = new Set<string>(memberships.map((m) => membershipStatus(m, today)));
+  return STANDINGS.find((s) => held.has(s)) ?? "none";
+}
+
 @Injectable()
 export class MembersService {
   constructor(
@@ -57,6 +68,7 @@ export class MembersService {
       fullName: m.fullName,
       phone: m.phone,
       status: m.archivedAt ? "archived" : current ? "active" : "inactive",
+      membership: standing(m.seats.map((s) => s.membership), today),
       currentPlan: best && bestStatus !== "cancelled" ? best.planName : null,
       validUntil: best && bestStatus !== "cancelled" && bestStatus !== "pending_payment" ? isoDate(best.endDate) : null,
       lastCheckInAt: m.checkIns[0]?.at.toISOString() ?? null,
@@ -73,6 +85,7 @@ export class MembersService {
   async list(query: z.output<typeof memberListQuerySchema>): Promise<MemberSummary[]> {
     const search = query.search;
     const numberMatch = search?.match(/^(?:m-?)?0*(\d{1,9})$/i);
+    const filtered = query.membership !== undefined || (query.status !== undefined && query.status !== "archived");
     const rows = await this.prisma.member.findMany({
       where: {
         ...(query.status === "archived" ? { archivedAt: { not: null } } : { archivedAt: null }),
@@ -88,11 +101,25 @@ export class MembersService {
       },
       include: memberInclude,
       orderBy: { fullName: "asc" },
-      take: 500,
+      ...(filtered ? {} : { take: LIST_LIMIT }),
     });
     const today = businessToday();
     const list = rows.map((m) => this.summarize(m, today));
-    return query.status && query.status !== "archived" ? list.filter((m) => m.status === query.status) : list;
+    return filtered ? list.filter((m) => (!query.membership || m.membership === query.membership) && (!query.status || m.status === query.status)).slice(0, LIST_LIMIT) : list;
+  }
+
+  async stats(): Promise<MemberStats> {
+    const today = businessToday();
+    const [rows, archived] = await Promise.all([
+      this.prisma.member.findMany({
+        where: { archivedAt: null },
+        select: { seats: { where: { removedAt: null }, select: { membership: { select: { state: true, startDate: true, endDate: true, freezes: { select: { startDate: true, endDate: true, endedEarlyAt: true } } } } } } },
+      }),
+      this.prisma.member.count({ where: { archivedAt: { not: null } } }),
+    ]);
+    const stats: MemberStats = { total: rows.length, archived, active: 0, frozen: 0, scheduled: 0, pending_payment: 0, expired: 0, none: 0 };
+    for (const m of rows) stats[standing(m.seats.map((s) => s.membership), today)]++;
+    return stats;
   }
 
   async get(id: string): Promise<MemberDetail> {

@@ -34,7 +34,7 @@ export class ExportsService {
         const d = await this.analytics.daily(from, to);
         const row = (r: (typeof d.rows)[number] | typeof d.totals): Cell[] => [
           r.saleCount, m(r.gross), m(r.discount), m(r.sales), m(r.refunds), m(r.net), m(r.tax), m(r.netExTax), m(r.cost), m(r.grossProfit),
-          ...METHODS.map((k) => m(r.payments[k])), m(r.expenses),
+          ...METHODS.map((k) => m(r.payments[k])), m(r.expenses), m(r.past),
         ];
         return [
           {
@@ -44,7 +44,7 @@ export class ExportsService {
             columns: [
               { header: "Date", width: 12 }, { header: "Closed", width: 8 }, { header: "Sales" }, { header: "Gross" }, { header: "Discounts" },
               { header: "Sales total" }, { header: "Refunds" }, { header: "Net (incl. VAT)" }, { header: "VAT" }, { header: "Net excl. VAT" },
-              { header: "Cost of goods" }, { header: "Gross profit" }, ...METHODS.map((k) => ({ header: PAYMENT_METHODS[k] })), { header: "Expenses" },
+              { header: "Cost of goods" }, { header: "Gross profit" }, ...METHODS.map((k) => ({ header: PAYMENT_METHODS[k] })), { header: "Expenses" }, { header: "Past payments" },
             ],
             rows: d.rows.map((r) => [r.date, r.closed ? "Yes" : "No", ...row(r)]),
             totals: ["Total", "", ...row(d.totals)],

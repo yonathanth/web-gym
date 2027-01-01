@@ -21,20 +21,20 @@ export function PastInvoicesView() {
   return (
     <>
       <PageHeader
-        title="Paper invoices"
-        subtitle="Invoices given by hand before this system. They are kept for reference and are not counted in sales reports."
+        title="Past payments"
+        subtitle="Payments from before this system. They count as income in the dashboard and Analytics, but not in VAT, cash drawers or day closing."
         actions={can("settings.manage") && <ButtonLink href="/members/import" variant="secondary">Import from Excel</ButtonLink>}
       />
       <div className="mb-4 flex flex-wrap items-center gap-4">
         <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Invoice number, name or phone" className="max-w-sm" />
-        {d && <p className="text-sm text-hint">{`${d.count} invoices, ${money(d.total)}`}</p>}
+        {d && <p className="text-sm text-hint">{`${d.count} ${d.count === 1 ? "payment" : "payments"}, ${money(d.total)}`}</p>}
       </div>
       {list.error ? (
         <Alert tone="danger">{(list.error as ApiError).message}</Alert>
       ) : !d ? (
         <Skeleton className="h-72 rounded-2xl" />
       ) : !d.entries.length ? (
-        <EmptyState icon={<FileClock />} title={term ? "No invoices match" : "No paper invoices yet"} />
+        <EmptyState icon={<FileClock />} title={term ? "No payments match" : "No past payments yet"} />
       ) : (
         <>
           <Table>
@@ -50,7 +50,7 @@ export function PastInvoicesView() {
             <TBody>
               {d.entries.map((i) => (
                 <Tr key={i.id}>
-                  <Td className="font-mono">{i.number}</Td>
+                  <Td className="font-mono">{i.number ?? "—"}</Td>
                   <Td>{formatDate(i.date)}</Td>
                   <Td>
                     <Link href={`/members/${i.member.id}`} className="hover:underline">{i.member.fullName}</Link>
